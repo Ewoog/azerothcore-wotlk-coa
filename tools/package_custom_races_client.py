@@ -23,18 +23,24 @@ CAN_MOUNT = 0x04
 CHR_RACES = 'DBFilesClient/ChrRaces.dbc'
 CHAR_BASE_INFO = 'DBFilesClient/CharBaseInfo.dbc'
 CAMERAS = 'DBFilesClient/UICameraAppearanceChrRaces.dbc'
+START_OUTFITS = 'DBFilesClient/CharStartOutfit.dbc'
 CHARACTER_CREATE_XML = 'Interface/GlueXML/CharacterCreate.xml'
 OVERLAY = 'Interface/GlueXML/CoACustomRaces.lua'
 OVERLAY_SOURCE = Path(__file__).resolve().parents[1] / 'client' / OVERLAY
+FRAME_TOC = 'Interface/FrameXML/FrameXML.toc'
+FRAME_OVERLAY = 'Interface/FrameXML/CoACustomRaces.lua'
+FRAME_OVERLAY_SOURCE = Path(__file__).resolve().parents[1] / 'client' / FRAME_OVERLAY
+FRAME_TOC_MARKER = '## add new modules above here'
 ARCHIVE_MEMBERS = {
-    'patch-M.MPQ': [CHR_RACES, CAMERAS],
+    'patch-M.MPQ': [CHR_RACES, CAMERAS, START_OUTFITS],
     'patch-T.MPQ': [CHAR_BASE_INFO],
-    'patch-B.MPQ': [CHARACTER_CREATE_XML],
+    'patch-B.MPQ': [CHARACTER_CREATE_XML, FRAME_TOC],
 }
 ARCHIVE_ADDITIONS = {
-    'patch-B.MPQ': {OVERLAY: OVERLAY_SOURCE},
+    'patch-B.MPQ': {OVERLAY: OVERLAY_SOURCE, FRAME_OVERLAY: FRAME_OVERLAY_SOURCE},
 }
 STOCK_RACE_BUTTONS = 11
+SERVER_MEMBERS = {START_OUTFITS}
 RACE_BUTTONS = 10 + len(RACES)
 
 
@@ -107,6 +113,28 @@ def extend_cameras(data):
     return dbc.pack()
 
 
+def extend_start_outfits(data):
+    dbc = Dbc(data, fields=77, record_size=296)
+    present = {tuple(record[4:7]) for record in dbc.records}
+    next_id = max(struct.unpack_from('<I', record)[0] for record in dbc.records) + 1
+    added = 0
+    for race, settings in RACES.items():
+        for record in list(dbc.records):
+            base, cls, sex = record[4:7]
+            if base != settings['base'] or (race, cls, sex) in present:
+                continue
+            copy = bytearray(record)
+            struct.pack_into('<I', copy, 0, next_id)
+            copy[4] = race
+            dbc.records.append(copy)
+            present.add((race, cls, sex))
+            next_id += 1
+            added += 1
+    if not added:
+        raise ValueError('CharStartOutfit already has every base race outfit for the custom races')
+    return dbc.pack()
+
+
 def extend_character_create_xml(data):
     text = data.decode('utf-8-sig')
     newline = '\r\n' if '\r\n' in text else '\n'
@@ -136,8 +164,23 @@ def extend_character_create_xml(data):
     return prefix + text.encode('utf-8')
 
 
+def extend_frame_toc(data):
+    text = data.decode('utf-8-sig')
+    newline = '\r\n' if '\r\n' in text else '\n'
+    lines = text.split(newline)
+    if any(line.strip().lower() == 'coacustomraces.lua' for line in lines):
+        raise ValueError('FrameXML.toc already loads CoACustomRaces.lua')
+    markers = [index for index, line in enumerate(lines) if line.strip() == FRAME_TOC_MARKER]
+    if len(markers) != 1:
+        raise ValueError(f'Expected exactly one "{FRAME_TOC_MARKER}" line in FrameXML.toc')
+    lines.insert(markers[0], 'CoACustomRaces.lua')
+    prefix = b'\xef\xbb\xbf' if data.startswith(b'\xef\xbb\xbf') else b''
+    return prefix + newline.join(lines).encode('utf-8')
+
+
 PATCHERS = {CHR_RACES: patch_chr_races, CHAR_BASE_INFO: extend_char_base_info, CAMERAS: extend_cameras,
-            CHARACTER_CREATE_XML: extend_character_create_xml}
+            START_OUTFITS: extend_start_outfits, CHARACTER_CREATE_XML: extend_character_create_xml,
+            FRAME_TOC: extend_frame_toc}
 
 
 def sha(path):
@@ -178,6 +221,10 @@ def package_archive(baseline, output, executable, members, additions=None):
                 raise ValueError(f'{baseline.name} does not contain {member}')
             patched = payload / Path(member).name
             patched.write_bytes(PATCHERS[member](source.read_bytes()))
+            if member in SERVER_MEMBERS:
+                server = output.parent / 'server-dbc' / Path(member).name
+                server.parent.mkdir(exist_ok=True)
+                shutil.copyfile(patched, server)
             run('add', '--overwrite', '--game', 'wow-wotlk', '--path', member.replace('/', '\\'), candidate, patched)
             wanted[member.lower()] = sha(patched)
         for member, source in (additions or {}).items():
