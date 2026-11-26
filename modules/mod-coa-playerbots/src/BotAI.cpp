@@ -6588,6 +6588,8 @@ void UpdateDeathHandling(Player* bot, uint32 diff, BotAIState& state)
         if (bot->InBattleground())
             return;
 
+        // GetCorpse() only finds a body on the ghost's own map: a body in a dungeon the ghost was released out of is
+        // reached through BotMgr::TryReturnGhostToCorpseMap, which goes by the corpse location instead.
         Corpse* corpse = bot->GetCorpse();
         if (!corpse)
             return;

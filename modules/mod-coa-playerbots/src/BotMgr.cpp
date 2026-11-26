@@ -1173,15 +1173,40 @@ void BotMgr::TryReturnGhostToCorpseMap(WorldSession* session)
     if (!bot->HasPlayerFlag(PLAYER_FLAGS_GHOST) || bot->InBattleground())
         return;
 
-    Corpse* corpse = bot->GetCorpse();
-    if (!corpse || corpse->GetMapId() == bot->GetMapId())
+    // The corpse's location, not Player::GetCorpse(): GetCorpse() only looks on the map the ghost stands on, so a bot
+    // that died in a dungeon and was released to a graveyard outside never found its body here. It then stood at the
+    // graveyard until the ghost failsafe brought it back there, outside the dungeon, instead of running back in.
+    if (!bot->HasCorpse())
+        return;
+    WorldLocation const corpseLoc = bot->GetCorpseLocation();
+    if (corpseLoc.GetMapId() == bot->GetMapId())
         return;
 
-    LOG_DEBUG(BotAI::BotDebugLog::LoggerName(bot->GetGUID()), "BotMgr: ghost '{}' is on map {} but its corpse is on map {} -- teleporting to the corpse's map.",
-        bot->GetName(), bot->GetMapId(), corpse->GetMapId());
+    // A refused teleport (instance full or reset, a different LFG dungeon) is tried again every few seconds, not every tick.
+    static std::unordered_map<ObjectGuid, uint32> nextAttemptMs;
+    uint32 const now = getMSTime();
+    if (auto it = nextAttemptMs.find(bot->GetGUID()); it != nextAttemptMs.end() && int32(now - it->second) < 0)
+        return;
+    nextAttemptMs[bot->GetGUID()] = now + 5000;
 
-    bot->TeleportTo(corpse->GetMapId(), corpse->GetPositionX(), corpse->GetPositionY(), corpse->GetPositionZ(), bot->GetOrientation());
-    _pendingTeleportAck.push_back(session);
+    // A ghost in a dungeon or raid goes in through the entrance, the way a player's ghost walks through the portal:
+    // entering the instance brings it back to life there (WorldSession::HandleMoveWorldportAck resurrects a ghost whose
+    // body is in the instance), away from whatever killed it, and the cross-map follow then takes it to its leader.
+    // Anywhere else (or a dungeon without an entrance on record) it goes to the body itself.
+    MapEntry const* corpseMapEntry = sMapStore.LookupEntry(corpseLoc.GetMapId());
+    AreaTriggerTeleport const* entrance = corpseMapEntry && corpseMapEntry->Instanceable() && !corpseMapEntry->IsBattlegroundOrArena()
+        ? sObjectMgr->GetMapEntranceTrigger(corpseLoc.GetMapId()) : nullptr;
+
+    bool const sent = entrance
+        ? bot->TeleportTo(entrance->target_mapId, entrance->target_X, entrance->target_Y, entrance->target_Z, entrance->target_Orientation)
+        : bot->TeleportTo(corpseLoc.GetMapId(), corpseLoc.GetPositionX(), corpseLoc.GetPositionY(), corpseLoc.GetPositionZ(), bot->GetOrientation());
+
+    LOG_INFO(BotAI::BotDebugLog::LoggerName(bot->GetGUID()), "BotMgr: ghost '{}' is on map {} but its corpse is on map {} -- {} {}.",
+        bot->GetName(), bot->GetMapId(), corpseLoc.GetMapId(), entrance ? "entering through the instance entrance" : "teleporting to the corpse",
+        sent ? "sent" : "refused");
+
+    if (sent)
+        _pendingTeleportAck.push_back(session);
 }
 
 void BotMgr::QueueTeleportAck(WorldSession* session)
