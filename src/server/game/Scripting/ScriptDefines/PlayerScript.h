@@ -236,6 +236,7 @@ enum PlayerHook
     PLAYERHOOK_ON_SPELL_CHARGE_CONSUMED,
     PLAYERHOOK_ON_SPELL_COOLDOWN_CALCULATED,
     PLAYERHOOK_CAN_ENTER_MANASTORM,
+    PLAYERHOOK_CAN_RELEASE_SPIRIT,
     PLAYERHOOK_ON_PLAYER_ENVIRONMENTAL_DAMAGE,
     PLAYERHOOK_ON_PLAYER_BREATH_INVERTED,
     PLAYERHOOK_ON_CAN_REGENERATE,
@@ -252,6 +253,7 @@ enum PlayerHook
     PLAYERHOOK_ON_TAKE_MAIL_ITEM,
     PLAYERHOOK_CAN_TAKE_QUEST,
     PLAYERHOOK_CAN_REWARD_QUEST,
+    PLAYERHOOK_CAN_REPEAT_DAILY_QUEST,
     PLAYERHOOK_ON_QUEST_GIVER_CHOOSE_REWARD,
     PLAYERHOOK_ON_REFRESH_QUEST_GIVER,
     PLAYERHOOK_ON_COA_PROGRESS,
@@ -271,6 +273,15 @@ enum PlayerHook
     PLAYERHOOK_ON_AFTER_GUILD_CHAT,
     PLAYERHOOK_ON_AFTER_CHANNEL_CHAT,
     PLAYERHOOK_ON_AFTER_SEND_MAIL,
+    PLAYERHOOK_ON_AFTER_APPLY_ENCHANTMENT,
+    PLAYERHOOK_ON_AFTER_DESTROY_ITEM,
+    PLAYERHOOK_ON_AFTER_SELL_ITEM,
+    PLAYERHOOK_ON_AFTER_BUY_BACK_ITEM,
+    PLAYERHOOK_ON_AFTER_PLACE_AUCTION_BID,
+    PLAYERHOOK_ON_AFTER_TAKE_MAIL_ITEM,
+    PLAYERHOOK_ON_AFTER_TAKE_MAIL_MONEY,
+    PLAYERHOOK_ON_AFTER_TRADE_ITEM,
+    PLAYERHOOK_ON_AFTER_TRADE_MONEY,
     PLAYERHOOK_END
 };
 
@@ -379,6 +390,11 @@ public:
 
     // Called when a player gains XP (before anything is given)
     virtual void OnPlayerGiveXP(Player* /*player*/, uint32& /*amount*/, Unit* /*victim*/, uint8 /*xpSource*/) { }
+    virtual void OnPlayerGiveXPWithGroupAverage(Player* player, uint32& amount, Unit* victim, uint8 xpSource,
+        double /*groupAverageLevel*/)
+    {
+        OnPlayerGiveXP(player, amount, victim, xpSource);
+    }
 
     // Level-up cap for Player::GiveXP. 0 = no restriction; a script returns the
     // highest level the player may reach right now (e.g. gate-1 for
@@ -714,6 +730,9 @@ public:
 
     virtual void OnPlayerAfterApplyItemMods(Player* /*player*/, Item* /*item*/, uint8 /*slot*/, bool /*apply*/) { }
 
+    virtual void OnPlayerAfterApplyEnchantment(Player* /*player*/, Item* /*item*/, EnchantmentSlot /*slot*/,
+        bool /*apply*/) { }
+
     virtual void OnPlayerApplyEnchantmentItemModsBefore(Player* /*player*/, Item* /*item*/, EnchantmentSlot /*slot*/, bool /*apply*/, uint32 /*enchant_spell_id*/, uint32& /*enchant_amount*/) { }
 
     virtual void OnPlayerApplyWeaponDamage(Player* /*player*/, uint8 /*slot*/, ItemTemplate const* /*proto*/, float& /*minDamage*/, float& /*maxDamage*/, uint8 /*damageIndex*/) { }
@@ -985,6 +1004,15 @@ public:
      */
     virtual bool OnPlayerCanEnterManastorm(Player* /*player*/) { return true; }
 
+    /**
+     * @brief This hook is called when a dead player asks to release their spirit.
+     *
+     * @param player Contains information about the Player
+     *
+     * @return true if the player may release now
+     */
+    virtual bool OnPlayerCanReleaseSpirit(Player* /*player*/) { return true; }
+
     // Called when a player withdraws from a bank the Ascension personal/realm bank items
     // open (an item moved out, or money taken out). `kind`: 0 = personal, 1 = realm.
     virtual void OnPlayerBankWithdraw(Player* /*player*/, uint8 /*kind*/) { }
@@ -1110,6 +1138,22 @@ public:
      */
     virtual void OnPlayerTakeMailItem(Player* /*player*/, Mail const* /*mail*/, uint32 /*itemEntry*/) { }
 
+    virtual void OnPlayerAfterDestroyItem(Player* /*player*/, uint32 /*itemEntry*/, ObjectGuid::LowType /*itemGuid*/, uint32 /*count*/) { }
+
+    virtual void OnPlayerAfterSellItem(Player* /*player*/, uint32 /*itemEntry*/, ObjectGuid::LowType /*itemGuid*/, uint32 /*count*/, uint32 /*money*/, Creature* /*vendor*/) { }
+
+    virtual void OnPlayerAfterBuyBackItem(Player* /*player*/, uint32 /*itemEntry*/, ObjectGuid::LowType /*itemGuid*/, uint32 /*count*/, uint32 /*price*/, Creature* /*vendor*/) { }
+
+    virtual void OnPlayerAfterPlaceAuctionBid(Player* /*player*/, AuctionEntry const* /*auction*/, uint32 /*paid*/, bool /*buyout*/, CharacterDatabaseTransaction /*trans*/) { }
+
+    virtual void OnPlayerAfterTakeMailItem(Player* /*player*/, Mail const* /*mail*/, uint32 /*itemEntry*/, ObjectGuid::LowType /*itemGuid*/, uint32 /*count*/, CharacterDatabaseTransaction /*trans*/) { }
+
+    virtual void OnPlayerAfterTakeMailMoney(Player* /*player*/, Mail const* /*mail*/, uint32 /*money*/, CharacterDatabaseTransaction /*trans*/) { }
+
+    virtual void OnPlayerAfterTradeItem(Player* /*receiver*/, Player* /*giver*/, uint32 /*itemEntry*/, ObjectGuid::LowType /*itemGuid*/, uint32 /*count*/) { }
+
+    virtual void OnPlayerAfterTradeMoney(Player* /*receiver*/, Player* /*giver*/, uint32 /*money*/) { }
+
     /**
      * @brief This hook is called when the core checks whether the player may see or take a quest.
      *
@@ -1127,6 +1171,18 @@ public:
      * @return false to refuse the ordinary quest reward
      */
     [[nodiscard]] virtual bool OnPlayerCanRewardQuest(Player const* /*player*/, Quest const* /*quest*/) { return true; }
+
+    /**
+     * @brief This hook is called when the player already did a daily quest today and the core checks it again.
+     *
+     * @param player Contains information about the Player
+     * @param quest The daily quest
+     * @return true to let the player take and turn in the daily quest once more today
+     */
+    [[nodiscard]] virtual bool OnPlayerCanRepeatDailyQuest(Player const* /*player*/, Quest const* /*quest*/)
+    {
+        return false;
+    }
 
     /**
      * @brief This hook is called after a quest reward request from a validated quest giver, before the core rewards it.

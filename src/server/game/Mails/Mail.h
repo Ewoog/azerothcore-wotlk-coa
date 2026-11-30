@@ -65,6 +65,8 @@ enum MailStationery
 };
 
 inline constexpr char RECRUIT_A_FRIEND_REWARD_MAIL_SUBJECT[] = "Recruit-A-Friend reward";
+inline constexpr char ITEM_RECOVERY_MAIL_SUBJECT[] = "Recovered item";
+inline constexpr char WORLDFORGED_REFUND_MAIL_SUBJECT[] = "Worldforged refund";
 
 enum MailState
 {
@@ -146,6 +148,7 @@ public:                                                 // Accessors
     [[nodiscard]] uint32 GetMoney() const { return m_money; }
     [[nodiscard]] uint32 GetCOD() const { return m_COD; }
     [[nodiscard]] std::string const& GetBody() const { return m_body; }
+    [[nodiscard]] MailItemMap const& GetItems() const { return m_items; }
 
 public:                                                 // modifiers
     MailDraft& AddItem(Item* item);
