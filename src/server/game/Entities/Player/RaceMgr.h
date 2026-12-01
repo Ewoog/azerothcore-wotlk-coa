@@ -43,6 +43,10 @@ public:
     static uint32 GetPlayableRaceMask() { return _playableRaceMask; }
     static uint32 GetAllianceRaceMask() { return _allianceRaceMask; }
     static uint32 GetHordeRaceMask() { return _hordeRaceMask; }
+    static uint32 RaceBit(uint8 race);
+    static bool IsPlayableRace(uint8 race);
+    static bool IsAllianceRace(uint8 race);
+    static bool IsHordeRace(uint8 race);
     static uint32 GetRuleRaceMask(uint8 race);
     static bool IsCustomRace(uint8 race);
     static uint32 GetSkillRaceMask(uint8 race, uint32 skillId);
@@ -50,8 +54,11 @@ private:
     static void LoadBaseRaces();
     static void LoadRacialSkillLines();
 
-    static std::array<uint8, 33> _baseRace;
-    static std::array<uint8, 33> _racialRace;
+    static constexpr std::size_t RACE_ID_LIMIT = 256;
+
+    static std::array<uint8, RACE_ID_LIMIT> _baseRace;
+    static std::array<uint8, RACE_ID_LIMIT> _racialRace;
+    static std::array<uint8, RACE_ID_LIMIT> _playableTeam;
     static std::unordered_set<uint32> _racialSkillLines;
     static uint8 _maxRaces; // Max playable race + 1
 
