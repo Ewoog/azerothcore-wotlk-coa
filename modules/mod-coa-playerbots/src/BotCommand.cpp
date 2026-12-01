@@ -18,10 +18,18 @@
 #include "BotSpawnRandom.h"
 #include "BotProgression.h"
 #include "engine/CombatUtility.h"
+#include "dungeon/DungeonEventRegistry.h"
+#include "dungeon/DungeonRoster.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "BotTalentBuilds.h"
 #include "Chat.h"
+#include "CellImpl.h"
+#include "GridNotifiers.h"
+#include "GridNotifiersImpl.h"
+#include "Creature.h"
+#include "InstanceScript.h"
+#include "Map.h"
 #include "CommandScript.h"
 #include "Creature.h"
 #include "Group.h"
@@ -36,9 +44,12 @@
 #include "ScriptMgr.h"
 #include <algorithm>
 #include <cstdlib>
+#include <list>
 #include <sstream>
 #include <string>
 #include <vector>
+
+using namespace CoaDungeon;  // the scripted dungeon code, kept apart from mod-dungeon-clear
 
 using namespace Acore::ChatCommands;
 
@@ -102,6 +113,7 @@ public:
             { "joinbg",       HandleBotJoinBGCommand,       rbac::RBAC_PERM_COMMAND_DEBUG, Console::Yes },
             { "joinlfg",      HandleBotJoinLfgCommand,      rbac::RBAC_PERM_COMMAND_DEBUG, Console::Yes },
             { "manaspells",   HandleBotManaSpellsCommand,   rbac::RBAC_PERM_COMMAND_DEBUG, Console::Yes },
+            { "roster",       HandleBotRosterCommand,       rbac::RBAC_PERM_COMMAND_DEBUG, Console::Yes },
             { "quickfill",    HandleBotQuickFillCommand,    rbac::RBAC_PERM_COMMAND_DEBUG, Console::Yes },
             { "invitebot",    HandleBotInviteRoleCommand,   rbac::RBAC_PERM_COMMAND_DEBUG, Console::Yes },
             { "botlist",      HandleBotListCommand,         rbac::RBAC_PERM_COMMAND_DEBUG, Console::Yes },
@@ -264,6 +276,59 @@ public:
             return true;
         }
         BotBGFill::JoinBotToBattlegroundQueue(bot, bgTypeId, handler);
+        return true;
+    }
+
+    // The dungeon roster the bot's group works through on its map: bosses and objectives in clear order, what is done, the events of the map.
+    static bool HandleBotRosterCommand(ChatHandler* handler, ObjectGuid::LowType charLowGuid)
+    {
+        Player* bot = sBotMgr->FindBotPlayer(charLowGuid);
+        if (!bot || !bot->GetMap())
+        {
+            handler->PSendSysMessage("BotMgr: no online bot with guid {}.", charLowGuid);
+            return true;
+        }
+        Map* map = bot->GetMap();
+        handler->PSendSysMessage("ROSTER map {} difficulty {}: {}", map->GetId(), uint32(map->GetDifficulty()), DungeonRoster::Describe(map, bot));
+        std::string events;
+        for (DungeonEvent const& ev : DungeonEventRegistry::AllEvents())
+            if (ev.mapId == map->GetId())
+                events += Acore::StringFormat("[{} #{} {} steps{}] ", ev.name, ev.id, ev.steps.size(), ev.activation == EventActivation::Conditional ? " cond" : "");
+        handler->PSendSysMessage("EVENTS: {}", events.empty() ? "none" : events);
+        // What the map's script and the surroundings look like right now: the first thing to read when a group stands still.
+        if (InstanceMap* instanceMap = map->ToInstanceMap())
+            if (InstanceScript* inst = instanceMap->GetInstanceScript())
+            {
+                std::string states, data;
+                for (uint32 i = 0; i < 12; ++i)
+                    states += Acore::StringFormat("{}:{} ", i, uint32(inst->GetBossState(i)));
+                for (uint32 i = 0; i < 64; ++i)
+                    if (uint32 v = inst->GetData(i))
+                        data += Acore::StringFormat("{}={} ", i, v);
+                handler->PSendSysMessage("STATE bosses {}| data {}", states, data.empty() ? "none" : data);
+            }
+        std::list<Unit*> units;
+        {
+            Acore::AnyUnitInObjectRangeCheck check(bot, 70.0f);
+            Acore::UnitListSearcher<Acore::AnyUnitInObjectRangeCheck> searcher(bot, units, check);
+            Cell::VisitObjects(bot, searcher, 70.0f);
+        }
+        std::list<Creature*> around;
+        for (Unit* u : units)
+            if (Creature* creature = u->ToCreature())
+                around.push_back(creature);
+        around.sort([&](Creature* a, Creature* b) { return bot->GetExactDist(a) < bot->GetExactDist(b); });
+        std::string census;
+        uint32 shown = 0;
+        for (Creature* c : around)
+        {
+            if (!c || shown >= 22)
+                break;
+            census += Acore::StringFormat("[{} {} {:.0f}yd{}{} f{:x} h{}] ", c->GetEntry(), c->GetName(), bot->GetExactDist(c), c->IsAlive() ? "" : " dead",
+                c->IsInCombat() ? " cmb" : "", c->GetUInt32Value(UNIT_FIELD_FLAGS), c->IsHostileTo(bot) ? 1 : 0);
+            ++shown;
+        }
+        handler->PSendSysMessage("NEAR {}", census.empty() ? "none" : census);
         return true;
     }
 
