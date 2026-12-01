@@ -1,0 +1,5 @@
+## Interface: 30300
+## Title: CoA Custom Race Backgrounds
+## Notes: Gives the CoA Custom Races pack races their base race's character, dress-up and transmog backgrounds.
+## Version: 1.0
+CoACustomRaceBackgrounds.lua
