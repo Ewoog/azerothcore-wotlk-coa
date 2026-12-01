@@ -50,9 +50,12 @@ public:
     static uint32 GetRuleRaceMask(uint8 race);
     static bool IsCustomRace(uint8 race);
     static uint32 GetSkillRaceMask(uint8 race, uint32 skillId);
+    static bool HasCustomDisplay(uint8 race, uint8 gender);
+    static uint32 GetCustomDisplay(uint8 race, uint8 gender, uint8 skin, uint8 hairStyle);
 private:
     static void LoadBaseRaces();
     static void LoadRacialSkillLines();
+    static void LoadCustomDisplays();
 
     static constexpr std::size_t RACE_ID_LIMIT = 256;
 
@@ -60,6 +63,7 @@ private:
     static std::array<uint8, RACE_ID_LIMIT> _racialRace;
     static std::array<uint8, RACE_ID_LIMIT> _playableTeam;
     static std::unordered_set<uint32> _racialSkillLines;
+    static std::map<uint16, std::map<uint32, uint32>> _customDisplays;
     static uint8 _maxRaces; // Max playable race + 1
 
     static uint32 _playableRaceMask;
