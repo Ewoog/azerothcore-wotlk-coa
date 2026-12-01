@@ -5114,8 +5114,20 @@ void UpdateSoloWorld(Player* bot, uint32 diff, BotAIState& state)
         bool const hunting = sourceInfo.IsHunt();
         if (hunting && sourceInfo.SkinOnly() && !FindSkinningSpell(bot))
         {
-            sBotMgr->FailGuildGatherOrder(bot->GetGUID(), "noskinning"); // gatherOrder dangles from here on
-            return;
+            // Assigned while dead or busy: learn it now. Only a refusal that waiting cannot fix
+            // ends the order.
+            std::string const learned = BotProgression::LearnProfession(bot, SKILL_SKINNING);
+            if (!FindSkinningSpell(bot))
+            {
+                if (learned == "dead" || learned == "combat" || learned == "trade" || learned == "teleport")
+                {
+                    status("waiting to learn Skinning");
+                    return;
+                }
+                sBotMgr->FailGuildGatherOrder(bot->GetGUID(), "noskinning"); // gatherOrder dangles from here on
+                return;
+            }
+            BotProgression::GrantProfessionTools(bot);
         }
         // A skinning cast in flight finishes before any walk could cancel it.
         if (hunting && !state.huntSkinGuid.IsEmpty())

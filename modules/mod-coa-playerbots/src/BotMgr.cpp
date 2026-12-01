@@ -428,6 +428,9 @@ constexpr uint32 GATHER_LEVEL_TOLERANCE = 2;
 // Beyond this many levels above the source a bot still qualifies, but every extra level makes it
 // a worse pick than a closer-level bot (so a level 80 is not sent for Linen while a 12 is free).
 constexpr uint32 GATHER_LEVEL_OVER_SOFT = 10;
+// A hunt bot this many levels above the source's lowest level kills it quickly and safely; each level
+// short of that makes it a worse pick than a stronger free bot.
+constexpr uint32 GATHER_HUNT_COMFORT_LEVELS = 3;
 // RetryGuildGatherLocation calls (one per stall in BotAI.cpp: ~25 s at an empty node spot, ~45 s for a
 // hunt) without a single item gathered in between before the order is given up as stuck.
 constexpr uint32 GUILD_GATHER_MAX_STALLED_RETRIES = 15;
@@ -2116,10 +2119,18 @@ void BotMgr::GuildGather(ObjectGuid::LowType charLowGuid, uint32 itemEntry, uint
         neededSkill = SKILL_SKINNING;
         neededValue = SkinningSkillForLevel(info.huntMinLevel);
     }
+    bool learnLater = false;
     if (neededSkill && !bot->HasSkill(neededSkill))
     {
         std::string const result = BotProgression::LearnProfession(bot, neededSkill);
-        if (bot->HasSkill(neededSkill))
+        // Dead, fighting, trading or mid-teleport: the hunt loop teaches it once the bot is free
+        // (a dead bot used to fail the whole order with "noskinning").
+        learnLater = !bot->HasSkill(neededSkill) && neededSkill == SKILL_SKINNING &&
+            (result == "dead" || result == "combat" || result == "trade" || result == "teleport");
+        if (learnLater)
+            LOG_INFO("module.coa-playerbots", "BotMgr: bot '{}' learns skill {} for its gather order once free ({}).",
+                bot->GetName(), neededSkill, result);
+        else if (bot->HasSkill(neededSkill))
         {
             BotProgression::GrantProfessionTools(bot);
             SkillLineEntry const* line = sSkillLineStore.LookupEntry(neededSkill);
@@ -2135,7 +2146,7 @@ void BotMgr::GuildGather(ObjectGuid::LowType charLowGuid, uint32 itemEntry, uint
             return;
         }
     }
-    if (neededSkill && bot->GetSkillValue(neededSkill) < neededValue)
+    if (neededSkill && !learnLater && bot->GetSkillValue(neededSkill) < neededValue)
     {
         if (handler)
             handler->PSendSysMessage("BotMgr: bot '{}' has skill {} at {}, item {} needs {}.",
@@ -2252,11 +2263,17 @@ Player* BotMgr::PickGatherBot(uint32 guildId, uint32 itemEntry, bool allowBusy)
         // Lower is better: busy >> unsuitable >> levels too far above the source.
         uint64 score = busy ? 1000000 : 0;
         uint32 const level = bot->GetLevel();
+        // A dead bot (a corpse run first) or one barely at the source's level (it died over and
+        // over to the creatures it was sent to farm) is a worse pick than a living, stronger one.
+        if (!bot->IsAlive())
+            score += 5000;
         if (info.IsHunt())
         {
             uint32 const source = info.huntMinLevel;
             if (level + GATHER_LEVEL_TOLERANCE < source)
                 score += 10000 + (source - level) * 10;
+            else if (level < source + GATHER_HUNT_COMFORT_LEVELS)
+                score += (source + GATHER_HUNT_COMFORT_LEVELS - level) * 100;
             else if (level > source + GATHER_LEVEL_OVER_SOFT)
                 score += level - source - GATHER_LEVEL_OVER_SOFT;
             if (info.SkinOnly())
