@@ -106,12 +106,12 @@ def undeclared_string_candidates(dbc, declared):
 
 def keyed(dbc, whole_record):
     if whole_record or dbc.size < 4:
-        return {record: record for record in dbc.records}
+        return None
     rows = {}
     for record in dbc.records:
         key = dbc.field(record, 0)
         if key in rows:
-            return {record: record for record in dbc.records}
+            return None
         rows[key] = record
     return rows
 
@@ -184,34 +184,38 @@ def extend_char_base_info(records, custom_races):
 def merge(name, ours_data, pack_data, custom_races):
     table = name.lower().removesuffix('.dbc')
     ours, pack = Dbc(ours_data), Dbc(pack_data)
+    if not (table in PACK_WINS or table in APPEND_PACK_ONLY or table == START_OUTFITS):
+        return ours_data, dict(table=name, policy='ours only', ours=len(ours.records), pack=len(pack.records))
     if (ours.fields, ours.size) != (pack.fields, pack.size):
         raise ValueError(f'{name}: layout {ours.fields}x{ours.size} differs from pack {pack.fields}x{pack.size}')
-    relocates = table in PACK_WINS or table in APPEND_PACK_ONLY or table == START_OUTFITS
-    if relocates and table not in STRING_FIELDS:
+    if table not in STRING_FIELDS:
         raise ValueError(f'{name}: no declared string fields')
-    fields = declared_string_fields(table, ours, pack) if relocates else []
-    whole = table in WHOLE_RECORD_KEY
-    our_rows, pack_rows = keyed(ours, whole), keyed(pack, whole)
+    fields = declared_string_fields(table, ours, pack)
+    candidates = undeclared_string_candidates(pack, fields)
     block = StringBlock(ours.strings)
-    candidates = undeclared_string_candidates(pack, fields) if relocates else []
-    report = dict(table=name, string_fields=fields, undeclared_string_candidates=candidates,
-                  ours=len(our_rows), pack=len(pack_rows),
-                  pack_only=len(pack_rows.keys() - our_rows.keys()), ours_only=len(our_rows.keys() - pack_rows.keys()),
-                  differing=sum(1 for key in our_rows.keys() & pack_rows.keys() if our_rows[key] != pack_rows[key]))
-    if table in PACK_WINS:
-        report['policy'] = 'pack wins'
-        rows = dict(our_rows)
-        for key, record in pack_rows.items():
-            rows[key] = relocate(record, pack, fields, block)
-    elif table in APPEND_PACK_ONLY or table == START_OUTFITS:
-        report['policy'] = 'ours plus pack-only rows'
-        rows = dict(our_rows)
-        for key in pack_rows.keys() - our_rows.keys():
-            rows[key] = relocate(pack_rows[key], pack, fields, block)
+    report = dict(table=name, string_fields=fields, undeclared_string_candidates=candidates)
+    our_rows, pack_rows = keyed(ours, table in WHOLE_RECORD_KEY), keyed(pack, table in WHOLE_RECORD_KEY)
+    if our_rows is None or pack_rows is None:
+        records = list(ours.records)
+        present = set(records)
+        added = [relocated for relocated in (relocate(record, pack, fields, block) for record in pack.records)
+                 if relocated not in present and not present.add(relocated)]
+        report.update(policy='ours plus pack records, in order', ours=len(records), added=len(added))
+        records += added
     else:
-        report['policy'] = 'ours only'
-        rows = our_rows
-    records = [rows[key] for key in sorted(rows)]
+        report.update(ours=len(our_rows), pack=len(pack_rows), pack_only=len(pack_rows.keys() - our_rows.keys()),
+                      ours_only=len(our_rows.keys() - pack_rows.keys()),
+                      differing=sum(1 for key in our_rows.keys() & pack_rows.keys() if our_rows[key] != pack_rows[key]))
+        rows = dict(our_rows)
+        if table in PACK_WINS:
+            report['policy'] = 'pack wins'
+            for key, record in pack_rows.items():
+                rows[key] = relocate(record, pack, fields, block)
+        else:
+            report['policy'] = 'ours plus pack-only rows'
+            for key in pack_rows.keys() - our_rows.keys():
+                rows[key] = relocate(pack_rows[key], pack, fields, block)
+        records = [rows[key] for key in sorted(rows)]
     if table == START_OUTFITS:
         records, report['generated'] = extend_start_outfits(ours, records, block, custom_races)
     if table == 'charbaseinfo':
