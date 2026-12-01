@@ -867,7 +867,7 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
 // Create one auction of the given item for the bot
 // =============================================================================
 
-bool AuctionHouseBot::PostAuction(Player* AHBplayer, AHBConfig* config, AuctionHouseEntry const* ahEntry, AuctionHouseObject* auctionHouse, uint32 itemID)
+bool AuctionHouseBot::PostAuction(Player* AHBplayer, AHBConfig* config, AuctionHouseEntry const* ahEntry, AuctionHouseObject* auctionHouse, uint32 itemID, uint32 durationSeconds)
 {
     //
     // Retrieve information about the selected item
@@ -982,7 +982,7 @@ bool AuctionHouseBot::PostAuction(Player* AHBplayer, AHBConfig* config, AuctionH
     // Determine the auction time
     //
 
-    uint32 elapsingTime = getElapsedTime(config->ElapsingTimeClass);
+    uint32 elapsingTime = durationSeconds ? durationSeconds : getElapsedTime(config->ElapsingTimeClass);
 
     //
     // Determine the deposit
@@ -1084,7 +1084,7 @@ void AuctionHouseBot::SellRecipes(Player* AHBplayer, AHBConfig* config, AuctionH
                 continue;
             }
 
-            if (!PostAuction(AHBplayer, config, ahEntry, auctionHouse, itemID))
+            if (!PostAuction(AHBplayer, config, ahEntry, auctionHouse, itemID, config->CoaRecipeListingMinutes * MINUTE))
             {
                 continue;
             }

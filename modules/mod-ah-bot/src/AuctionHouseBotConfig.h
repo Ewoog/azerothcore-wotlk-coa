@@ -208,6 +208,7 @@ public:
     bool   CoaCraftedItems;
     bool   CoaTradeGoodsUseBuyPrice;
     uint32 CoaRecipesPerProfession;
+    uint32 CoaRecipeListingMinutes;
 
     bool   No_Bind;
     bool   Bind_When_Picked_Up;

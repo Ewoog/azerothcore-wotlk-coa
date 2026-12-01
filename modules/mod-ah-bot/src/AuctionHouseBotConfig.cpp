@@ -375,6 +375,7 @@ AHBConfig::AHBConfig(uint32 ahid, AHBConfig* conf)
     }
 
     CoaRecipesPerProfession = conf->CoaRecipesPerProfession;
+    CoaRecipeListingMinutes = conf->CoaRecipeListingMinutes;
     RecipeBins              = conf->RecipeBins;
     RecipeProfession        = conf->RecipeProfession;
 }
@@ -575,6 +576,7 @@ void AHBConfig::Reset()
     DisableTGsAboveReqSkillRank    = false;
 
     CoaRecipesPerProfession        = 0;
+    CoaRecipeListingMinutes        = 0;
 
     //
     // Sets
@@ -2108,7 +2110,8 @@ void AHBConfig::InitializeFromFile()
     CoaItemFilter                  = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.CoA.ItemFilter"              , true);
     CoaCraftedItems                = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.CoA.CraftedItems"            , true);
     CoaTradeGoodsUseBuyPrice       = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.CoA.TradeGoodsUseBuyPrice"   , true);
-    CoaRecipesPerProfession        = sConfigMgr->GetOption<uint32>("AuctionHouseBot.CoA.RecipesPerProfession"    , 10);
+    CoaRecipesPerProfession        = sConfigMgr->GetOption<uint32>("AuctionHouseBot.CoA.RecipesPerProfession"    , 25);
+    CoaRecipeListingMinutes        = sConfigMgr->GetOption<uint32>("AuctionHouseBot.CoA.RecipeListingMinutes"    , 60);
 
     //
     // Flags: items binding

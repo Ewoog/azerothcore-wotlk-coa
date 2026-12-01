@@ -145,14 +145,21 @@ AuctionHouseBot.ElapsingTimeClass = 1
 #        profession listed on every auction house, whatever their source
 #        (drop, vendor or Conquest of Azeroth), at most one of each recipe.
 #        They are listed on top of the regular stock. 0 turns it off.
-#    Default 10
+#    Default 25
+#
+#    AuctionHouseBot.CoA.RecipeListingMinutes
+#        How long each recipe listing lasts. When it runs out unsold, a new
+#        random recipe of the same profession takes its place, so the
+#        selection keeps changing. 0 uses ElapsingTimeClass instead.
+#    Default 60
 #
 ###############################################################################
 
 AuctionHouseBot.CoA.ItemFilter = 1
 AuctionHouseBot.CoA.CraftedItems = 1
 AuctionHouseBot.CoA.TradeGoodsUseBuyPrice = 1
-AuctionHouseBot.CoA.RecipesPerProfession = 10
+AuctionHouseBot.CoA.RecipesPerProfession = 25
+AuctionHouseBot.CoA.RecipeListingMinutes = 60
 
 ###############################################################################
 # AUCTION HOUSE BOT FILTERS PART 1
