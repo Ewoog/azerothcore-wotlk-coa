@@ -91,6 +91,11 @@ namespace QuestInteraction
     // commander gets one chat line per alt with what was taken and what was not.
     void ShareQuestLogWithAlts(Player* player);
 
+    // AltBots "Sync quests": each grouped own alt (same account, a bot) abandons every quest the
+    // commander does not have, keeps the ones both have with its own progress, then takes the
+    // commander's missing quests as Share does. Other players and their bots are never touched.
+    void SyncQuestLogWithAlts(Player* player);
+
     // The commander looted an item from a gameobject (chest, crate, herb-like quest object).
     // Each grouped own alt within 80 yards whose quests still need that item gets a copy,
     // capped at what its quests still need (CoaBots.Quest.ShareObjectLoot).

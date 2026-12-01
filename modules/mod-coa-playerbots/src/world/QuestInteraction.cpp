@@ -27,6 +27,8 @@
 #include "WorldSession.h"
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <unordered_set>
 #include <vector>
 
 using namespace WorldBrainInternal;
@@ -906,14 +908,8 @@ namespace QuestInteraction
             Tell(player, Acore::StringFormat("\"{}\": {}.", quest->GetTitle(), join(parts)));
     }
 
-    void ShareQuestLogWithAlts(Player* player)
+    std::vector<Quest const*> CommanderQuestLog(Player* player)
     {
-        if (!IsCompanionShareSource(player))
-        {
-            Tell(player, "you need to be in a group with your alts to share quests.");
-            return;
-        }
-
         std::vector<Quest const*> quests;
         for (uint8 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
         {
@@ -926,60 +922,138 @@ namespace QuestInteraction
             if (Quest const* quest = sObjectMgr->GetQuestTemplate(questId))
                 quests.push_back(quest);
         }
-        if (quests.empty())
-        {
-            Tell(player, "your quest log is empty, nothing to share.");
-            return;
-        }
+        return quests;
+    }
 
-        uint32 alts = 0;
-        Group* group = player->GetGroup();
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    // Only bots on the commander's own account qualify: another player in the group, or a bot
+    // they brought, is never touched by Share or Sync.
+    std::vector<Player*> GroupedOwnAltBots(Player* player)
+    {
+        std::vector<Player*> alts;
+        for (GroupReference* ref = player->GetGroup()->GetFirstMember(); ref; ref = ref->next())
         {
             Player* bot = ref->GetSource();
             if (!bot || bot == player || !bot->IsInWorld() || bot->IsBeingTeleported() || !IsOwnAlt(player, bot))
                 continue;
             if (!sBotMgr->FindBotPlayer(bot->GetGUID().GetCounter()))
                 continue;
-            ++alts;
+            alts.push_back(bot);
+        }
+        return alts;
+    }
 
-            uint32 added = 0, had = 0, done = 0;
-            std::vector<std::string> missed;
-            for (Quest const* quest : quests)
+    std::string ShareQuestListWithAlt(Player* player, Player* bot, std::vector<Quest const*> const& quests)
+    {
+        uint32 added = 0, had = 0, done = 0;
+        std::vector<std::string> missed;
+        for (Quest const* quest : quests)
+        {
+            switch (ShareQuest(player, bot, quest, nullptr))
             {
-                switch (ShareQuest(player, bot, quest, nullptr))
+                case ShareResult::Added:
+                case ShareResult::AddedIneligible:
+                    ++added;
+                    break;
+                case ShareResult::AlreadyHas:
+                    ++had;
+                    break;
+                case ShareResult::AlreadyRewarded:
+                    ++done;
+                    break;
+                case ShareResult::LogFull:
+                case ShareResult::NoBagSpace:
+                case ShareResult::NotEligible:
+                    missed.push_back(quest->GetTitle());
+                    break;
+            }
+        }
+
+        std::string text = Acore::StringFormat("took {} quest(s), already had {}", added, had);
+        if (done)
+            text += Acore::StringFormat(", already finished {}", done);
+        if (!missed.empty())
+        {
+            text += Acore::StringFormat(", could not take {} (quest log or bags full):", missed.size());
+            for (std::size_t i = 0; i < missed.size(); ++i)
+                text += (i ? ", \"" : " \"") + missed[i] + "\"";
+        }
+        return text;
+    }
+
+    void ShareQuestLogWithAlts(Player* player)
+    {
+        if (!IsCompanionShareSource(player))
+        {
+            Tell(player, "you need to be in a group with your alts to share quests.");
+            return;
+        }
+
+        std::vector<Quest const*> const quests = CommanderQuestLog(player);
+        if (quests.empty())
+        {
+            Tell(player, "your quest log is empty, nothing to share.");
+            return;
+        }
+
+        std::vector<Player*> const alts = GroupedOwnAltBots(player);
+        for (Player* bot : alts)
+            Tell(player, Acore::StringFormat("{} {}.", bot->GetName(), ShareQuestListWithAlt(player, bot, quests)));
+
+        if (alts.empty())
+            Tell(player, "none of your own alts are in your group.");
+    }
+
+    void SyncQuestLogWithAlts(Player* player)
+    {
+        if (!IsCompanionShareSource(player))
+        {
+            Tell(player, "you need to be in a group with your alts to sync quests.");
+            return;
+        }
+
+        std::vector<Quest const*> const quests = CommanderQuestLog(player);
+        std::unordered_set<uint32> keep;
+        for (Quest const* quest : quests)
+            keep.insert(quest->GetQuestId());
+
+        std::vector<Player*> const alts = GroupedOwnAltBots(player);
+        for (Player* bot : alts)
+        {
+            if (bot->GetSession()->GetPlayer() != bot)
+                continue;
+
+            uint32 dropped = 0;
+            std::vector<std::string> stuck;
+            for (uint8 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
+            {
+                uint32 const questId = bot->GetQuestSlotQuestId(slot);
+                if (!questId || keep.count(questId))
+                    continue;
+                bot->GetSession()->AbandonQuestLogSlot(slot);
+                if (bot->GetQuestSlotQuestId(slot) == questId)
                 {
-                    case ShareResult::Added:
-                    case ShareResult::AddedIneligible:
-                        ++added;
-                        break;
-                    case ShareResult::AlreadyHas:
-                        ++had;
-                        break;
-                    case ShareResult::AlreadyRewarded:
-                        ++done;
-                        break;
-                    case ShareResult::LogFull:
-                    case ShareResult::NoBagSpace:
-                    case ShareResult::NotEligible:
-                        missed.push_back(quest->GetTitle());
-                        break;
+                    Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+                    stuck.push_back(quest ? quest->GetTitle() : Acore::StringFormat("quest {}", questId));
+                    continue;
                 }
+                ++dropped;
+                LOG_INFO("module.coa-playerbots.quests", "SyncQuestLog: '{}' abandoned quest {} to match '{}'.",
+                    bot->GetName(), questId, player->GetName());
             }
 
-            std::string text = Acore::StringFormat("{} took {} quest(s), already had {}", bot->GetName(), added, had);
-            if (done)
-                text += Acore::StringFormat(", already finished {}", done);
-            if (!missed.empty())
+            std::string text = Acore::StringFormat("{} dropped {} quest(s)", bot->GetName(), dropped);
+            if (!stuck.empty())
             {
-                text += Acore::StringFormat(", could not take {} (quest log or bags full):", missed.size());
-                for (std::size_t i = 0; i < missed.size(); ++i)
-                    text += (i ? ", \"" : " \"") + missed[i] + "\"";
+                text += Acore::StringFormat(", could not drop {}:", stuck.size());
+                for (std::size_t i = 0; i < stuck.size(); ++i)
+                    text += (i ? ", \"" : " \"") + stuck[i] + "\"";
             }
+            if (!quests.empty())
+                text += ", " + ShareQuestListWithAlt(player, bot, quests);
             Tell(player, text + ".");
         }
 
-        if (!alts)
+        if (alts.empty())
             Tell(player, "none of your own alts are in your group.");
     }
 
