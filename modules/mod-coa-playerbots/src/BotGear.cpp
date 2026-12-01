@@ -10,6 +10,8 @@
 #include "DatabaseEnv.h"
 #include "Item.h"
 #include "ItemTemplate.h"
+#include "AscensionNativeItemScaling.h"
+#include "LocalLevelScaling.h"
 #include "Log.h"
 #include "Mail.h"
 #include "Player.h"
@@ -181,6 +183,16 @@ bool Allowed(Player* bot, ItemTemplate const* item)
         return false;
     bool pvp = bot->InBattleground() || bot->InArena() || bot->GetPlayerSetting("coa.bot.gear", 0).value == 1;
     return !ItemPower(item, !pvp) || ItemPower(item, pvp);
+}
+
+ItemTemplate const* Effective(Item const* item)
+{
+    return item ? LocalLevelScaling::InstanceTemplateFor(item, item->GetTemplate()) : nullptr;
+}
+
+ItemTemplate const* DropTemplate(Player const* bot, ItemTemplate const* authored)
+{
+    return NativeItemScaling::DropTemplateFor(bot, authored);
 }
 
 bool ProficientIgnoringLevel(Player const* bot, ItemTemplate const* item)

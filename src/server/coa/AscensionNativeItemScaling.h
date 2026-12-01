@@ -6,12 +6,15 @@
 #include <cstdint>
 
 class Item;
+class Player;
+struct ItemTemplate;
 
 namespace NativeItemScaling
 {
 [[nodiscard]] bool Active();
 [[nodiscard]] bool Handles(std::uint32_t itemId);
 [[nodiscard]] std::uint8_t InstanceLevel(Item const* item);
+[[nodiscard]] ItemTemplate const* DropTemplateFor(Player const* looter, ItemTemplate const* authored);
 }
 
 #endif

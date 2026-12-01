@@ -160,7 +160,15 @@ namespace BotAI
     // CoaBots.Loot.NeedLevelsAhead levels, it suits its gear preference,
     // and it beats the weaker of its candidate slots by the same 5% margin the bag upgrade pass uses (an empty slot
     // always counts). Profession tools and slots the commander locked never count.
-    bool IsLootUpgrade(Player* bot, ItemTemplate const* proto);
+    // Why IsLootUpgrade / IsWantedUpgrade decided as they did, with the candidate's score and the score of what it
+    // was compared against, for the loot-roll log.
+    struct LootVerdict
+    {
+        char const* reason = "";
+        float score = 0.0f;
+        float worn = 0.0f;
+    };
+    bool IsLootUpgrade(Player* bot, ItemTemplate const* proto, LootVerdict* verdict = nullptr);
 
     // Bag items the bot keeps as saved upgrades: per equipment slot only the best-scoring loot upgrade, two for the
     // paired ring and trinket slots. Every other held upgrade is surplus and is sold like superseded gear.
@@ -170,7 +178,7 @@ namespace BotAI
 
     // A loot upgrade that would also outrank the upgrades already saved for its slot, so winning it does not just
     // add a surplus piece to the bags.
-    bool IsWantedUpgrade(Player* bot, ItemTemplate const* proto);
+    bool IsWantedUpgrade(Player* bot, ItemTemplate const* proto, LootVerdict* verdict = nullptr);
 
     // The weapon part of ScoreItemForBot on its own: points for weapons (and an off-hand weapon where a
     // learned spell needs one) that the bot's learned Ascension kit can use, minus points for weapons that
