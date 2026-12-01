@@ -119,6 +119,7 @@
 #include "Pet.h"
 #include "Player.h"
 #include "QuestDef.h"
+#include "RaceMgr.h"
 #include "Random.h"
 #include "Realm.h"
 #include "ScriptMgr.h"
@@ -784,11 +785,12 @@ AscensionCompatData::StarterKit const *GetStarterKit(uint8 playerClass) {
 
 std::vector<uint32> GetAscensionRacialSpells(Player const* player)
 {
+    uint8 const racialRace = RaceMgr::GetRacialRace(player->getRace(true));
     std::vector<uint32> spells;
     for (auto const& skill : AscensionRacialAbilities::Skills)
-        if (skill.RaceId == player->getRace())
+        if (skill.RaceId == racialRace)
             for (SkillLineAbilityEntry const* ability : GetSkillLineAbilitiesBySkillLine(skill.SkillId))
-                if (AscensionRacialAbilities::CanLearn(*ability, player->getRace(), player->getClass()))
+                if (AscensionRacialAbilities::CanLearn(*ability, racialRace, player->getClass()))
                     spells.push_back(ability->Spell);
 
     std::sort(spells.begin(), spells.end());
@@ -798,6 +800,7 @@ std::vector<uint32> GetAscensionRacialSpells(Player const* player)
 
 bool IsForeignRacialSpell(Player const* player, uint32 spellId)
 {
+    uint8 const racialRace = RaceMgr::GetRacialRace(player->getRace(true));
     auto const bounds = sSpellMgr->GetSkillLineAbilityMapBounds(spellId);
     if (bounds.first == bounds.second)
         return false;
@@ -809,8 +812,8 @@ bool IsForeignRacialSpell(Player const* player, uint32 spellId)
         if (!race)
             return false;
         racial = true;
-        if (race == player->getRace() &&
-            AscensionRacialAbilities::CanLearn(*itr->second, player->getRace(), player->getClass()))
+        if (race == racialRace &&
+            AscensionRacialAbilities::CanLearn(*itr->second, racialRace, player->getClass()))
             return false;
     }
     return racial;
@@ -844,13 +847,14 @@ bool CanGrantAscensionRacialSpell(Player const* player, uint32 spellId)
 {
     if (!AscensionFelsworn::CanLearnRift(player, spellId))
         return false;
+    uint8 const racialRace = RaceMgr::GetRacialRace(player->getRace(true));
     bool racial = false;
     auto const bounds = sSpellMgr->GetSkillLineAbilityMapBounds(spellId);
     for (auto itr = bounds.first; itr != bounds.second; ++itr)
         if (AscensionRacialAbilities::GetRace(itr->second->SkillLine))
         {
             racial = true;
-            if (AscensionRacialAbilities::CanLearn(*itr->second, player->getRace(), player->getClass()))
+            if (AscensionRacialAbilities::CanLearn(*itr->second, racialRace, player->getClass()))
                 return true;
         }
     return !racial;

@@ -49,6 +49,7 @@ public:
     static bool IsHordeRace(uint8 race);
     static uint32 GetRuleRaceMask(uint8 race);
     static bool IsCustomRace(uint8 race);
+    static uint8 GetRacialRace(uint8 race);
     static uint32 GetSkillRaceMask(uint8 race, uint32 skillId);
     static bool HasCustomDisplay(uint8 race, uint8 gender);
     static uint32 GetCustomDisplay(uint8 race, uint8 gender, uint8 skin, uint8 hairStyle);

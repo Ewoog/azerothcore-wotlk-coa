@@ -229,6 +229,11 @@ bool RaceMgr::IsCustomRace(uint8 race)
     return race && race < _baseRace.size() && _baseRace[race];
 }
 
+uint8 RaceMgr::GetRacialRace(uint8 race)
+{
+    return IsCustomRace(race) ? _racialRace[race] : race;
+}
+
 uint32 RaceMgr::GetSkillRaceMask(uint8 race, uint32 skillId)
 {
     if (!IsCustomRace(race) || !_racialSkillLines.contains(skillId))
