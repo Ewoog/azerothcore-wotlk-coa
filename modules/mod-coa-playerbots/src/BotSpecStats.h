@@ -106,6 +106,29 @@ namespace BotAI
                 return &model;
         return nullptr;
     }
+
+    // A class without a known specialization: its most common spec model, preferring a spell-power spec for a
+    // healer or support and an attack-power spec otherwise. nullptr for a class with no spec models.
+    inline SpecStatModel const* FindClassStatModel(uint8_t classId, bool spellPower)
+    {
+        SpecStatModel const* best = nullptr;
+        unsigned bestVotes = 0;
+        for (SpecStatModel const& candidate : SpecStatModels)
+        {
+            if (candidate.classId != classId)
+                continue;
+            unsigned votes = candidate.usesSpellPower == spellPower ? 100 : 0;
+            for (SpecStatModel const& other : SpecStatModels)
+                if (other.classId == classId && other.primary == candidate.primary)
+                    ++votes;
+            if (votes > bestVotes)
+            {
+                best = &candidate;
+                bestVotes = votes;
+            }
+        }
+        return best;
+    }
 }
 
 #endif // COA_PLAYERBOTS_BOT_SPEC_STATS_H

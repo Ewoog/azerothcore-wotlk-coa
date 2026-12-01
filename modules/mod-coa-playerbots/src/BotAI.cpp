@@ -1016,7 +1016,87 @@ void SetLegacyGearScoring(bool legacy)
     s_legacyGearScoring.store(legacy, std::memory_order_relaxed);
 }
 
-float ScoreItemForBot(Player* bot, ItemTemplate const* proto, BotRole role)
+static SpecStatModel const* StatModelFor(Player* bot, BotRole role)
+{
+    if (s_legacyGearScoring.load(std::memory_order_relaxed))
+        return nullptr;
+    uint8 const cls = bot->getClass();
+    uint32 const spec = bot->GetPlayerSetting("core.ascension_active_spec", 0).value;
+    if (SpecStatModel const* model = FindSpecStatModel(cls, spec))
+        return model;
+    return FindClassStatModel(cls, role == BotRole::Healer || role == BotRole::Support);
+}
+
+char const* MainStatName(Player* bot, BotRole role)
+{
+    SpecStatModel const* model = bot ? StatModelFor(bot, role) : nullptr;
+    switch (model ? model->primary : 0)
+    {
+        case ITEM_MOD_AGILITY: return "Agility";
+        case ITEM_MOD_STRENGTH: return "Strength";
+        case ITEM_MOD_INTELLECT: return "Intellect";
+        case ITEM_MOD_SPIRIT: return "Spirit";
+        default: return "class guess";
+    }
+}
+
+template <typename Visit>
+static void ForEachEnchantStat(uint32 enchantId, ItemRandomSuffixEntry const* suffix, uint32 suffixFactor,
+    Visit&& visit)
+{
+    SpellItemEnchantmentEntry const* enchant = sSpellItemEnchantmentStore.LookupEntry(enchantId);
+    if (!enchant)
+        return;
+    for (uint8 effect = 0; effect < MAX_SPELL_ITEM_ENCHANTMENT_EFFECTS; ++effect)
+    {
+        if (enchant->type[effect] != ITEM_ENCHANTMENT_TYPE_STAT)
+            continue;
+        uint32 amount = enchant->amount[effect];
+        if (!amount && suffix)
+            for (uint8 k = 0; k < MAX_ITEM_ENCHANTMENT_EFFECTS; ++k)
+                if (suffix->Enchantment[k] == enchantId)
+                {
+                    amount = suffix->AllocationPct[k] * suffixFactor / 10000;
+                    break;
+                }
+        visit(enchant->spellid[effect], int32(amount));
+    }
+}
+
+template <typename Visit>
+static void ForEachRandomStat(RandomEnchant random, Visit&& visit)
+{
+    if (random.propertyId > 0)
+    {
+        ItemRandomPropertiesEntry const* property = sItemRandomPropertiesStore.LookupEntry(uint32(random.propertyId));
+        if (property)
+            for (uint32 enchantId : property->Enchantment)
+                if (enchantId)
+                    ForEachEnchantStat(enchantId, nullptr, 0, visit);
+    }
+    else if (random.propertyId < 0)
+    {
+        if (ItemRandomSuffixEntry const* suffix = sItemRandomSuffixStore.LookupEntry(uint32(-random.propertyId)))
+            for (uint32 enchantId : suffix->Enchantment)
+                if (enchantId)
+                    ForEachEnchantStat(enchantId, suffix, random.suffixFactor, visit);
+    }
+}
+
+RandomEnchant RandomEnchantOf(Item const* item)
+{
+    if (!item)
+        return {};
+    return { item->GetItemRandomPropertyId(), item->GetItemSuffixFactor() };
+}
+
+float ScoreItemInstance(Player* bot, Item const* item, BotRole role)
+{
+    ItemTemplate const* proto = BotGear::Effective(item);
+    return proto ? ScoreItemForBot(bot, proto, role, RandomEnchantOf(item)) : 0.0f;
+}
+
+float ScoreItemForBot(Player* bot, ItemTemplate const* proto, BotRole role, RandomEnchant random)
 {
     uint8 cls = bot->getClass();
 
@@ -1046,8 +1126,7 @@ float ScoreItemForBot(Player* bot, ItemTemplate const* proto, BotRole role)
     // The class-only guesses above get Reaper / Primalist / Runemaster mixed up and cannot tell the specs of one class apart
     // (Sanguine and Artificer scale with Spirit, Accursed and Zealot with Agility, Stormbringer with Intellect, Sun Cleric damage
     // specs were not listed at all). When the active specialization is known, its Sidekick stat model decides.
-    SpecStatModel const* model = s_legacyGearScoring.load(std::memory_order_relaxed) ? nullptr :
-        FindSpecStatModel(cls, bot->GetPlayerSetting("core.ascension_active_spec", 0).value);
+    SpecStatModel const* model = StatModelFor(bot, role);
     auto statWeight = [&](uint8 stat, float fallback) -> float
     {
         if (!model)
@@ -1065,14 +1144,13 @@ float ScoreItemForBot(Player* bot, ItemTemplate const* proto, BotRole role)
     // before, just no longer the *only* signal: a stat-appropriate rare can now outscore a
     // stat-inappropriate epic of similar ilvl instead of always losing on raw ItemLevel alone.
     float score = proto->GetItemLevelIncludingQuality(bot->GetLevel());
-    for (uint32 i = 0; i < MAX_ITEM_PROTO_STATS; ++i)
+    auto addStat = [&](uint32 statType, int32 value)
     {
-        int32 value = proto->ItemStat[i].ItemStatValue;
         if (!value)
-            continue;
+            return;
 
         float weight = 0.0f;
-        switch (proto->ItemStat[i].ItemStatType)
+        switch (statType)
         {
             case ITEM_MOD_STAMINA:             weight = wantsTankStats ? 1.0f : 0.3f; break;
             case ITEM_MOD_INTELLECT:           weight = statWeight(5, wantsInt ? 1.0f : 0.0f); break;
@@ -1092,7 +1170,10 @@ float ScoreItemForBot(Player* bot, ItemTemplate const* proto, BotRole role)
             default: break;
         }
         score += float(value) * weight;
-    }
+    };
+    for (uint32 i = 0; i < MAX_ITEM_PROTO_STATS; ++i)
+        addStat(proto->ItemStat[i].ItemStatType, proto->ItemStat[i].ItemStatValue);
+    ForEachRandomStat(random, addStat);
     return score + WeaponKitFit(bot, proto);
 }
 
@@ -1108,9 +1189,15 @@ static uint8 PairedEquipSlot(uint8 slot)
     }
 }
 
-static float UpgradeScore(Player* bot, ItemTemplate const* proto, BotRole role)
+static float UpgradeScore(Player* bot, ItemTemplate const* proto, BotRole role, RandomEnchant random = {})
 {
-    return ScoreItemForBot(bot, proto, role) + BotGear::PowerScore(bot, proto);
+    return ScoreItemForBot(bot, proto, role, random) + BotGear::PowerScore(bot, proto);
+}
+
+static float WornUpgradeScore(Player* bot, Item const* item, BotRole role)
+{
+    ItemTemplate const* proto = BotGear::Effective(item);
+    return ScoreItemForBot(bot, proto, role, RandomEnchantOf(item)) + BotGear::PowerScore(bot, proto);
 }
 
 static bool CanWearSoon(Player* bot, ItemTemplate const* proto)
@@ -1138,7 +1225,7 @@ static bool WearableVerdict(Player* bot, ItemTemplate const* proto, LootVerdict*
     return SetVerdict(verdict, "wrong armor or weapon type", false);
 }
 
-bool IsLootUpgrade(Player* bot, ItemTemplate const* proto, LootVerdict* verdict)
+bool IsLootUpgrade(Player* bot, ItemTemplate const* proto, LootVerdict* verdict, RandomEnchant random)
 {
     if (!bot || !proto)
         return SetVerdict(verdict, "unknown item", false);
@@ -1146,8 +1233,14 @@ bool IsLootUpgrade(Player* bot, ItemTemplate const* proto, LootVerdict* verdict)
         return SetVerdict(verdict, "not armor or a weapon", false);
     if (BotAI::IsProfessionTool(proto))
         return SetVerdict(verdict, "profession tool", false);
-    if (!BotGear::AllowedSoon(bot, proto, sBotMgr->LootNeedLevelsAhead()))
-        return SetVerdict(verdict, "not usable (class, proficiency, level or gear rules)", false);
+    if (!BotGear::Wearable(bot, proto, sBotMgr->LootNeedLevelsAhead()))
+    {
+        if (proto->RequiredLevel > bot->GetLevel() + sBotMgr->LootNeedLevelsAhead())
+            return SetVerdict(verdict, "required level too far above the bot", false);
+        if (!BotGear::ProficientIgnoringLevel(bot, proto))
+            return SetVerdict(verdict, "its class, race or proficiency cannot use it", false);
+        return SetVerdict(verdict, "poor quality or the other content's power", false);
+    }
 
     uint8 const eslot = bot->FindEquipSlot(proto, NULL_SLOT, true);
     if (eslot == NULL_SLOT)
@@ -1156,32 +1249,34 @@ bool IsLootUpgrade(Player* bot, ItemTemplate const* proto, LootVerdict* verdict)
     BotRole const role = BotAI::GetRole(bot->GetGUID());
     auto const state = states.find(bot->GetGUID());
     uint32 const lockMask = state != states.end() ? state->second.manualEquipLockMask : 0;
-    float const newScore = UpgradeScore(bot, proto, role);
+    float const newScore = UpgradeScore(bot, proto, role, random);
     if (verdict)
         verdict->score = newScore;
-    if (!BotGearPolicy::BeatsWorn(newScore, 0.0f))
-        return SetVerdict(verdict, "scores nothing for this bot", false);
-
     bool anyOpen = false;
     for (uint8 slot : { eslot, PairedEquipSlot(eslot) })
     {
         if (slot == NULL_SLOT || (slot < 32 && (lockMask & (1u << slot))))
             continue;
         anyOpen = true;
-        ItemTemplate const* worn = BotGear::Effective(bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot));
-        if (!worn || !BotGear::Allowed(bot, worn))
+        Item* const wornItem = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
+        ItemTemplate const* worn = BotGear::Effective(wornItem);
+        if (!worn || !BotGear::Wearable(bot, worn, 0))
         {
             if (verdict)
                 verdict->worn = 0.0f;
             return WearableVerdict(bot, proto, verdict);
         }
-        float const wornScore = UpgradeScore(bot, worn, role);
+        float const wornScore = WornUpgradeScore(bot, wornItem, role);
         if (verdict)
             verdict->worn = wornScore;
         if (BotGearPolicy::BeatsWorn(newScore, wornScore))
             return WearableVerdict(bot, proto, verdict);
     }
-    return SetVerdict(verdict, anyOpen ? "not 5% better than what it wears" : "slot locked by the commander", false);
+    if (!anyOpen)
+        return SetVerdict(verdict, "slot locked by the commander", false);
+    if (!BotGearPolicy::BeatsWorn(newScore, 0.0f))
+        return SetVerdict(verdict, "none of its stats count for this bot", false);
+    return SetVerdict(verdict, "not 5% better than what it wears", false);
 }
 
 static uint8 UpgradeGroup(uint8 slot)
@@ -1204,10 +1299,10 @@ static std::vector<BotGearPolicy::HeldUpgrade> HeldUpgrades(Player* bot)
         if (!item || BotGear::Archived(item))
             return;
         ItemTemplate const* proto = BotGear::Effective(item);
-        if (!IsLootUpgrade(bot, proto))
+        if (!IsLootUpgrade(bot, proto, nullptr, RandomEnchantOf(item)))
             return;
         uint8 const slot = bot->FindEquipSlot(proto, NULL_SLOT, true);
-        held.push_back({ UpgradeGroup(slot), UpgradeCapacity(slot), UpgradeScore(bot, proto, role),
+        held.push_back({ UpgradeGroup(slot), UpgradeCapacity(slot), WornUpgradeScore(bot, item, role),
             item->GetGUID().GetCounter() });
     };
     for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
@@ -1232,13 +1327,13 @@ bool IsKeptUpgrade(KeptUpgradeSet const& kept, Item const* item)
     return item && kept.count(item->GetGUID().GetCounter());
 }
 
-bool IsWantedUpgrade(Player* bot, ItemTemplate const* proto, LootVerdict* verdict)
+bool IsWantedUpgrade(Player* bot, ItemTemplate const* proto, LootVerdict* verdict, RandomEnchant random)
 {
-    if (!IsLootUpgrade(bot, proto, verdict))
+    if (!IsLootUpgrade(bot, proto, verdict, random))
         return false;
     uint8 const slot = bot->FindEquipSlot(proto, NULL_SLOT, true);
     if (BotGearPolicy::OutranksHeld(HeldUpgrades(bot), UpgradeGroup(slot), UpgradeCapacity(slot),
-        UpgradeScore(bot, proto, BotAI::GetRole(bot->GetGUID()))))
+        UpgradeScore(bot, proto, BotAI::GetRole(bot->GetGUID()), random)))
         return true;
     return SetVerdict(verdict, "already saving a better upgrade for that slot", false);
 }
@@ -1263,7 +1358,7 @@ void TryUpgradeGearOnce(Player* bot, BotRole role)
         if (!item)
             return false;
         ItemTemplate const* proto = BotGear::Effective(item);
-        if (!BotGear::Allowed(bot, proto))
+        if (!BotGear::Wearable(bot, proto, 0))
             return false;
 
         // Profession tools stay tools. CoA makes several of them scaling heirloom weapons, so on raw
@@ -1283,10 +1378,11 @@ void TryUpgradeGearOnce(Player* bot, BotRole role)
         auto locked = [lockMask](uint8 slot) { return slot < 32 && (lockMask & (1u << slot)); };
         auto wornScore = [&](uint8 slot) -> float
         {
-            ItemTemplate const* worn = BotGear::Effective(bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot));
-            if (!worn || !BotGear::Allowed(bot, worn))
+            Item* const wornItem = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
+            ItemTemplate const* worn = BotGear::Effective(wornItem);
+            if (!worn || !BotGear::Wearable(bot, worn, 0))
                 return 0.0f;
-            return ScoreItemForBot(bot, worn, role) + BotGear::PowerScore(bot, worn);
+            return ScoreItemForBot(bot, worn, role, BotAI::RandomEnchantOf(wornItem)) + BotGear::PowerScore(bot, worn);
         };
         // With both rings (or trinkets) worn FindEquipSlot always names the first slot. Replace the weaker one, as
         // IsLootUpgrade judges it, or a saved ring that only beats the second one stays in the bags for good.
@@ -1297,12 +1393,12 @@ void TryUpgradeGearOnce(Player* bot, BotRole role)
             return false;
 
         Item* current = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, eslot);
-        float newScore = ScoreItemForBot(bot, proto, role) + BotGear::PowerScore(bot, proto);
+        float newScore = BotAI::ScoreItemInstance(bot, item, role) + BotGear::PowerScore(bot, proto);
         if (current)
         {
             // Small margin, not a strict ">" -- avoids swapping back and forth every scan
             // between two items that score within noise of each other.
-            if (BotGear::Allowed(bot, BotGear::Effective(current)) && newScore <= wornScore(eslot) * 1.05f)
+            if (BotGear::Wearable(bot, BotGear::Effective(current), 0) && newScore <= wornScore(eslot) * 1.05f)
                 return false;
         }
 
@@ -1456,7 +1552,7 @@ bool IsClutterItem(Player* bot, Item const* item, BotRole role, BotAI::KeptUpgra
     if (proto->Class != ITEM_CLASS_ARMOR && proto->Class != ITEM_CLASS_WEAPON)
         return false;
     proto = BotGear::Effective(item);
-    if (BotAI::IsLootUpgrade(bot, proto))
+    if (BotAI::IsLootUpgrade(bot, proto, nullptr, BotAI::RandomEnchantOf(item)))
     {
         if (BotAI::IsKeptUpgrade(kept, item))
             return false; // the best upgrade saved for its slot, held until the bot can wear it
@@ -1473,8 +1569,8 @@ bool IsClutterItem(Player* bot, Item const* item, BotRole role, BotAI::KeptUpgra
 
         // Same 5% margin as TryUpgradeGearOnce, inverted: anything that wouldn't even count as an
         // upgrade there is dead weight here.
-        float const wornScore = ScoreItemForBot(bot, BotGear::Effective(current), role);
-        if (ScoreItemForBot(bot, proto, role) > wornScore * 1.05f)
+        float const wornScore = BotAI::ScoreItemInstance(bot, current, role);
+        if (BotAI::ScoreItemInstance(bot, item, role) > wornScore * 1.05f)
             return false;
     }
 

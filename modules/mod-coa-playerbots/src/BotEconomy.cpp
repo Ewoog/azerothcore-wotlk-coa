@@ -362,7 +362,7 @@ namespace
         if (BotAI::IsProfessionTool(proto))
             return false;
         proto = BotGear::Effective(item);
-        if (BotAI::IsLootUpgrade(bot, proto))
+        if (BotAI::IsLootUpgrade(bot, proto, nullptr, BotAI::RandomEnchantOf(item)))
         {
             reason = "surplus-upgrade";
             return !BotAI::IsKeptUpgrade(kept, item);
@@ -378,8 +378,8 @@ namespace
             return false;
         BotRole const role = BotAI::GetRole(bot->GetGUID());
         reason = "outdated-gear";
-        float const wornScore = BotAI::ScoreItemForBot(bot, BotGear::Effective(current), role);
-        return BotAI::ScoreItemForBot(bot, proto, role) <= wornScore * 1.05f;
+        float const wornScore = BotAI::ScoreItemInstance(bot, current, role);
+        return BotAI::ScoreItemInstance(bot, item, role) <= wornScore * 1.05f;
     }
 
     // Auction when it can be listed and is worth it, a vendor otherwise.
@@ -916,7 +916,7 @@ namespace
             if (worn == wornScore.end())
             {
                 Item* current = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
-                float const wornNow = current ? BotAI::ScoreItemForBot(bot, BotGear::Effective(current), role) : 0.0f;
+                float const wornNow = current ? BotAI::ScoreItemInstance(bot, current, role) : 0.0f;
                 worn = wornScore.emplace(slot, wornNow).first;
             }
             float const score = BotAI::ScoreItemForBot(bot, proto, role);
