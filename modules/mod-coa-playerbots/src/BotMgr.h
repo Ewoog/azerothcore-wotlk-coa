@@ -237,6 +237,8 @@ public:
         float x = 0.0f, y = 0.0f, z = 0.0f;
         uint8 minLevel = 1, maxLevel = 1;
         bool skinOnly = false;     // only its skinning loot carries the item: needs the Skinning skill
+        float corpseChance = 0.0f; // % per kill from its corpse loot
+        float skinChance = 0.0f;   // % per skin from its skinning loot
     };
     struct GatherSourceInfo
     {
