@@ -34,6 +34,16 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(text(result[30], 1), 'Mrrgl')
         self.assertEqual(text(result[1], 1), 'Aldric')
 
+    def test_empty_strings_without_a_leading_terminator_stay_empty(self):
+        ours = dbc([(1, 0, 7), (2, 7, 8)], 3, b'Aldric\0Grom\0')
+        pack = dbc([(30, 4, 4), (31, 0, 4)], 3, b'Mrrg\0')
+        merged, _ = merge('NameGen.dbc', ours, pack, {})
+        result = rows(merged)
+        self.assertEqual(text(result[1], 1), 'Aldric')
+        self.assertEqual(text(result[2], 1), 'Grom')
+        self.assertEqual(text(result[30], 1), '')
+        self.assertEqual(text(result[31], 1), 'Mrrg')
+
     def test_declared_string_fields_must_hold_strings(self):
         ours = dbc([(1, 1, 7)], 3, b'\0Aldric\0')
         pack = dbc([(2, 3, 9)], 3, b'\0Gromm\0')
