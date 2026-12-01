@@ -201,6 +201,16 @@ public:
         uint32 lootsWithItem = 0;
         uint32 lootsLeftBehind = 0;
         std::string lastLoot;
+        // Hunt orders: loot windows since the ordered item last came (a spot whose creatures never
+        // give it is left after HUNT_UNPRODUCTIVE_LOOTS), kills of matching creatures, and Skinning
+        // casts started / refused with the last refusal (SpellCastResult) -- for the log and the
+        // failure message, so "no progress" says what the bot was actually doing.
+        uint32 lootsSinceItem = 0;
+        uint32 huntKills = 0;
+        uint32 skinCasts = 0;
+        uint32 skinRefusals = 0;
+        uint32 lastSkinRefusal = 0;
+        uint32 lastHuntReportMs = 0;
     };
     GuildGatherOrder const* GetGuildGatherOrder(ObjectGuid const& guid) const;
     // Banked + carried, capped at targetCount: what the Task Board shows as progress.
@@ -216,6 +226,12 @@ public:
     // be left behind (bags full). Feeds orderstatus and the one-time "got something else" line.
     void NoteGatherLoot(Player* bot, std::vector<std::pair<uint32, uint32>> const& looted, uint32 orderItemsStored,
         bool leftBehind);
+    // Hunt bookkeeping from BotAI::TryHuntForOrder (see GuildGatherOrder::huntKills).
+    void NoteHuntKill(ObjectGuid const& guid);
+    void NoteHuntSkinCast(ObjectGuid const& guid, uint32 refusal);
+    // True when the hunt has opened HUNT_UNPRODUCTIVE_LOOTS loot windows here without the item.
+    bool HuntSpotUnproductive(ObjectGuid const& guid) const;
+    static std::string DescribeHunt(GuildGatherOrder const& order);
     // True when bot has an active gather order; *itemEntry gets the ordered item.
     bool GetGatherOrderItem(ObjectGuid const& guid, uint32* itemEntry) const;
     // Makes room in an order bot's bags for one more of the ordered item: clutter sweep, then

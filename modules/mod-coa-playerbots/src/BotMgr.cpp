@@ -452,6 +452,11 @@ constexpr float HUNT_CLUSTER_DISTANCE_HALVING = 1500.0f;
 // there took most of the order's time before anything was gathered. Closer spots are walked so
 // bots don't hop node to node.
 constexpr float GATHER_ORDER_TELEPORT_BEYOND_YARDS = 400.0f;
+// A hunt spot whose creatures gave this many loot windows (corpses and skins) in a row without the
+// ordered item is left for another: they drop a different tier or only rarely carry it.
+constexpr uint32 HUNT_UNPRODUCTIVE_LOOTS = 20;
+// A running hunt order logs its kill/loot/skinning counts this often.
+constexpr uint32 HUNT_REPORT_INTERVAL_MS = 5 * MINUTE * IN_MILLISECONDS;
 // Remembered empty spots per order (oldest dropped first).
 constexpr std::size_t GATHER_MAX_TRIED_SPOTS = 12;
 // A bot that joins a real player's group stops working its order (it follows the leader). After
@@ -2133,6 +2138,8 @@ void BotMgr::GuildGather(ObjectGuid::LowType charLowGuid, uint32 itemEntry, uint
         else if (bot->HasSkill(neededSkill))
         {
             BotProgression::GrantProfessionTools(bot);
+            LOG_INFO("module.coa-playerbots", "BotMgr: bot '{}' learned skill {} ({}) for a gather order.", bot->GetName(),
+                neededSkill, bot->GetSkillValue(neededSkill));
             SkillLineEntry const* line = sSkillLineStore.LookupEntry(neededSkill);
             char const* lineName = line ? line->name[sWorld->GetDefaultDbcLocale()] : nullptr;
             tellRequester(Acore::StringFormat("{} learned {} ({}) for this order.", bot->GetName(),
@@ -2430,6 +2437,7 @@ void BotMgr::RetryGuildGatherLocation(ObjectGuid const& guid, bool rush)
 
     // Remember the spot that just came up empty so the next pick goes somewhere else.
     GuildGatherOrder& order = it->second;
+    order.lootsSinceItem = 0;
     if (order.hasTargetLocation)
     {
         order.triedSpots.push_back({ order.targetMapId, order.targetX, order.targetY });
@@ -2485,16 +2493,18 @@ void BotMgr::NotifyGatherOrderDone(Player* bot, GuildGatherOrder const& order, u
 void BotMgr::NotifyGatherOrderFail(ObjectGuid const& botGuid, std::string const& botName, GuildGatherOrder const& order,
     std::string const& reason)
 {
-    LOG_INFO("module.coa-playerbots", "BotMgr: guild gather order for {}x item {} (bot '{}') failed: {}.",
-        order.targetCount, order.itemEntry, botName, reason);
+    bool const hunted = order.huntKills || order.lootsOpened || order.skinCasts;
+    LOG_INFO("module.coa-playerbots", "BotMgr: guild gather order for {}x item {} (bot '{}') failed: {}{}.",
+        order.targetCount, order.itemEntry, botName, reason, hunted ? " -- " + DescribeHunt(order) : std::string());
     if (!order.requesterLowGuid || FindBotSession(order.requesterLowGuid))
         return;
     Player* requester = ObjectAccessor::FindConnectedPlayer(ObjectGuid::Create<HighGuid::Player>(order.requesterLowGuid));
     if (!requester || !requester->GetSession())
         return;
     std::string const who = botName.empty() ? std::string("The guild order") : botName;
-    ChatHandler(requester->GetSession()).PSendSysMessage("|cffff4040Guild order failed:|r {} gave up on {}x {} ({}/{} delivered) -- {}.",
-        who, order.targetCount, GatherItemName(order.itemEntry), order.gatheredCount, order.targetCount, GatherFailReasonText(reason));
+    ChatHandler(requester->GetSession()).PSendSysMessage("|cffff4040Guild order failed:|r {} gave up on {}x {} ({}/{} delivered) -- {}{}.",
+        who, order.targetCount, GatherItemName(order.itemEntry), order.gatheredCount, order.targetCount, GatherFailReasonText(reason),
+        hunted ? " (" + DescribeHunt(order) + ")" : std::string());
     CoaBotSendAddonReply(requester, "ORDERFAIL:" + std::to_string(botGuid.GetCounter()) + ":" + std::to_string(order.itemEntry) + ":" +
         std::to_string(order.gatheredCount) + ":" + std::to_string(order.targetCount) + ":" + reason);
 }
@@ -2684,6 +2694,43 @@ bool BotMgr::GetGatherOrderItem(ObjectGuid const& guid, uint32* itemEntry) const
     return true;
 }
 
+void BotMgr::NoteHuntKill(ObjectGuid const& guid)
+{
+    auto it = _guildGatherOrders.find(guid);
+    if (it != _guildGatherOrders.end())
+        ++it->second.huntKills;
+}
+
+void BotMgr::NoteHuntSkinCast(ObjectGuid const& guid, uint32 refusal)
+{
+    auto it = _guildGatherOrders.find(guid);
+    if (it == _guildGatherOrders.end())
+        return;
+    ++it->second.skinCasts;
+    if (refusal)
+    {
+        ++it->second.skinRefusals;
+        it->second.lastSkinRefusal = refusal;
+    }
+}
+
+bool BotMgr::HuntSpotUnproductive(ObjectGuid const& guid) const
+{
+    auto it = _guildGatherOrders.find(guid);
+    return it != _guildGatherOrders.end() && it->second.lootsSinceItem >= HUNT_UNPRODUCTIVE_LOOTS;
+}
+
+std::string BotMgr::DescribeHunt(GuildGatherOrder const& order)
+{
+    std::string text = Acore::StringFormat("{} kills, {} loot windows ({} with the item), {} skinning casts", order.huntKills,
+        order.lootsOpened, order.lootsWithItem, order.skinCasts);
+    if (order.skinRefusals)
+        text += Acore::StringFormat(" ({} refused, last error {})", order.skinRefusals, order.lastSkinRefusal);
+    if (!order.status.empty())
+        text += ", last status: " + order.status;
+    return text;
+}
+
 void BotMgr::NoteGatherLoot(Player* bot, std::vector<std::pair<uint32, uint32>> const& looted, uint32 orderItemsStored,
     bool leftBehind)
 {
@@ -2693,7 +2740,12 @@ void BotMgr::NoteGatherLoot(Player* bot, std::vector<std::pair<uint32, uint32>> 
     GuildGatherOrder& order = it->second;
     ++order.lootsOpened;
     if (orderItemsStored)
+    {
         ++order.lootsWithItem;
+        order.lootsSinceItem = 0;
+    }
+    else
+        ++order.lootsSinceItem;
     if (leftBehind)
     {
         ++order.lootsLeftBehind;
@@ -5960,6 +6012,18 @@ void BotMgr::Update(uint32 diff)
                 order.groupedSinceMs = 0;
                 order.lastProgressMs = nowMs;
                 order.status = "back to work";
+            }
+
+            if (order.huntKills || order.skinCasts)
+            {
+                if (!order.lastHuntReportMs)
+                    order.lastHuntReportMs = nowMs;
+                else if (getMSTimeDiff(order.lastHuntReportMs, nowMs) >= HUNT_REPORT_INTERVAL_MS)
+                {
+                    order.lastHuntReportMs = nowMs;
+                    LOG_INFO("module.coa-playerbots", "BotMgr: order #{} bot '{}' hunting item {} ({}/{}): {}.", order.orderNo,
+                        bot->GetName(), itemEntry, GatherOrderProgress(order), order.targetCount, DescribeHunt(order));
+                }
             }
 
             // No-progress watchdog, only counted while the bot is actually online, in the world and
