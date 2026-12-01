@@ -8,11 +8,38 @@ import struct
 ROOT = Path(__file__).resolve().parents[1]
 RACE_SQL = ROOT / 'data/sql/updates/pending_db_world/rev_20261201_01_custom_races_pack.sql'
 
+LOCALIZED = 16
+STRING_FIELDS = {
+    'chrraces': [6, 11, *range(14, 14 + LOCALIZED), *range(31, 31 + LOCALIZED), *range(48, 48 + LOCALIZED),
+                 65, 66, 67],
+    'charbaseinfo': [],
+    'charsections': [4, 5, 6],
+    'hdcharsections': [4, 5, 6],
+    'charhairgeosets': [],
+    'characterfacialhairstyles': [],
+    'uicameraappearancechrraces': [],
+    'namegen': [1],
+    'charactercreationarchetypedetails': [],
+    'charactercreationclassdetails': [],
+    'charactercreationpetdetails': [],
+    'charactercreationshapeshiftdetails': [],
+    'barbershopstyle': [*range(2, 2 + LOCALIZED), *range(19, 19 + LOCALIZED)],
+    'creaturedisplayinfo': [6, 7, 8, 9],
+    'creaturedisplayinfoextra': [20],
+    'creaturedisplayinfogeosetdata': [],
+    'creaturemodeldata': [2],
+    'creaturesounddata': [],
+    'itemdisplayinfo': [1, 2, 3, 4, 5, 6, *range(15, 23)],
+    'soundentries': [2, *range(3, 13), 23],
+    'emotestextsound': [],
+    'vocaluisounds': [],
+    'animationdata': [1],
+    'charstartoutfit': [],
+}
 PACK_WINS = {
-    'chrraces', 'charbaseinfo', 'charsections', 'hdcharsections', 'charhairgeosets', 'charhairtextures',
-    'characterfacialhairstyles', 'uicameraappearancechrraces', 'namegen', 'charactercreationarchetypedetails',
-    'charactercreationclassdetails', 'charactercreationpetdetails', 'charactercreationshapeshiftdetails',
-    'charvariations', 'barbershopstyle',
+    'chrraces', 'charbaseinfo', 'charsections', 'hdcharsections', 'charhairgeosets', 'characterfacialhairstyles',
+    'uicameraappearancechrraces', 'namegen', 'charactercreationarchetypedetails', 'charactercreationclassdetails',
+    'charactercreationpetdetails', 'charactercreationshapeshiftdetails', 'barbershopstyle',
 }
 APPEND_PACK_ONLY = {
     'creaturedisplayinfo', 'creaturedisplayinfoextra', 'creaturedisplayinfogeosetdata', 'creaturemodeldata',
@@ -48,24 +75,27 @@ class Dbc:
         return self.strings[offset:self.strings.index(b'\0', offset)]
 
 
-def string_fields(ours, pack):
-    if ours.size != ours.fields * 4:
+def declared_string_fields(table, ours, pack):
+    fields = STRING_FIELDS[table]
+    for dbc, side in ((ours, 'ours'), (pack, 'pack')):
+        for index in fields:
+            if index >= dbc.fields:
+                raise ValueError(f'{table}: string field {index} is outside {dbc.fields} fields')
+            bad = sum(1 for record in dbc.records if not dbc.is_string_start(dbc.field(record, index)))
+            if bad:
+                raise ValueError(f'{table}: field {index} of {side} has {bad} values that are not strings')
+    return fields
+
+
+def undeclared_string_candidates(dbc, declared):
+    if dbc.size != dbc.fields * 4:
         return []
     found = []
-    for index in range(ours.fields):
-        values = []
-        valid = True
-        for dbc in (ours, pack):
-            for record in dbc.records:
-                value = dbc.field(record, index)
-                if not dbc.is_string_start(value):
-                    valid = False
-                    break
-                values.append(value)
-            if not valid:
-                break
-        nonzero = sorted(value for value in values if value)
-        if valid and len(set(nonzero)) >= 2 and nonzero[len(nonzero) // 2] >= 16:
+    for index in range(dbc.fields):
+        if index in declared:
+            continue
+        values = [dbc.field(record, index) for record in dbc.records]
+        if any(value > 255 for value in values) and all(dbc.is_string_start(value) for value in values):
             found.append(index)
     return found
 
@@ -148,11 +178,16 @@ def merge(name, ours_data, pack_data, custom_races):
     ours, pack = Dbc(ours_data), Dbc(pack_data)
     if (ours.fields, ours.size) != (pack.fields, pack.size):
         raise ValueError(f'{name}: layout {ours.fields}x{ours.size} differs from pack {pack.fields}x{pack.size}')
-    fields = string_fields(ours, pack)
+    relocates = table in PACK_WINS or table in APPEND_PACK_ONLY or table == START_OUTFITS
+    if relocates and table not in STRING_FIELDS:
+        raise ValueError(f'{name}: no declared string fields')
+    fields = declared_string_fields(table, ours, pack) if relocates else []
     whole = table in WHOLE_RECORD_KEY
     our_rows, pack_rows = keyed(ours, whole), keyed(pack, whole)
     block = StringBlock(ours.strings)
-    report = dict(table=name, string_fields=fields, ours=len(our_rows), pack=len(pack_rows),
+    candidates = undeclared_string_candidates(pack, fields) if relocates else []
+    report = dict(table=name, string_fields=fields, undeclared_string_candidates=candidates,
+                  ours=len(our_rows), pack=len(pack_rows),
                   pack_only=len(pack_rows.keys() - our_rows.keys()), ours_only=len(our_rows.keys() - pack_rows.keys()),
                   differing=sum(1 for key in our_rows.keys() & pack_rows.keys() if our_rows[key] != pack_rows[key]))
     if table in PACK_WINS:
