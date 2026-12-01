@@ -12,6 +12,7 @@
 !/modules/mod-coa-playerbots/
 !/modules/mod-ah-bot/
 !/modules/mod-ale/
+!/modules/mod-coa-devmenu/
 !/modules/*.md
 !/modules/*.sh
 !/modules/CMakeLists.txt
