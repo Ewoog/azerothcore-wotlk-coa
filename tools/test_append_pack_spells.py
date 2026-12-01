@@ -12,7 +12,7 @@ def dbc(rows, fields, strings=b'\0'):
 
 def spell(spell_id, name=0, trigger=0, icon=0):
     row = [0] * SPELL_FIELDS
-    row[0], row[136], row[113], row[133] = spell_id, name, trigger, icon
+    row[0], row[136], row[116], row[133] = spell_id, name, trigger, icon
     return row
 
 
@@ -54,6 +54,17 @@ class AppendPackSpellsTest(unittest.TestCase):
         self.assertEqual(report['SpellIcon.dbc'], [5000])
         self.assertEqual(icons[1][1].text(icons[1][1].field(icons[1][0], 1)), b'Interface\\Icons\\Ours')
         self.assertEqual(icons[5000][1].text(icons[5000][1].field(icons[5000][0], 1)), b'Interface\\Icons\\Pulse')
+
+    def test_listed_replacements_take_the_pack_row(self):
+        ours = dbc([spell(111100, 1, 0, 7), spell(111101, 1, 0, 7)], SPELL_FIELDS, b'\0Option 1\0')
+        pack = dbc([spell(111100, 1, 0, 9), spell(111101, 1, 0, 9)], SPELL_FIELDS, b'\0Ascended Hover\0')
+        output, report = append_spells({'Spell.dbc': ours}, {'Spell.dbc': pack}, {111100, 111101}, {111100})
+        result = rows(output['Spell.dbc'])
+        self.assertEqual(report['Spell.dbc'], [111100])
+        record, table = result[111100]
+        self.assertEqual((table.field(record, 133), table.text(table.field(record, 136))), (9, b'Ascended Hover'))
+        record, table = result[111101]
+        self.assertEqual((table.field(record, 133), table.text(table.field(record, 136))), (7, b'Option 1'))
 
     def test_other_layouts_are_refused(self):
         with self.assertRaises(ValueError):
