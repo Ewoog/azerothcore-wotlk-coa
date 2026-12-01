@@ -88,7 +88,22 @@ class MergeTest(unittest.TestCase):
 
     def test_layout_mismatch_is_refused(self):
         with self.assertRaises(ValueError):
-            merge('Talent.dbc', dbc([(1, 2)], 2), dbc([(1, 2, 3)], 3), {})
+            merge('CreatureSoundData.dbc', dbc([(1, 2)], 2), dbc([(1, 2, 3)], 3), {})
+
+    def test_tables_we_keep_are_written_byte_for_byte(self):
+        ours = dbc([(1, 5), (1, 5), (0, 7), (1, 5)], 2)
+        pack = dbc([(1, 9)], 2)
+        merged, report = merge('gtChanceToMeleeCrit.dbc', ours, pack, {})
+        self.assertEqual(report['policy'], 'ours only')
+        self.assertEqual(merged, ours)
+
+    def test_tables_without_unique_ids_keep_every_record_in_order(self):
+        ours = dbc([(4, 1, 0), (4, 1, 0), (3, 1, 2)], 3)
+        pack = dbc([(3, 1, 2), (30, 0, 1)], 3)
+        merged, report = merge('CharacterFacialHairStyles.dbc', ours, pack, {})
+        self.assertEqual(report['added'], 1)
+        self.assertEqual([struct.unpack('<3I', record) for record in Dbc(merged).records],
+                         [(4, 1, 0), (4, 1, 0), (3, 1, 2), (30, 0, 1)])
 
     def test_race_rules_come_from_the_world_migration(self):
         races = parse_custom_races()
