@@ -228,14 +228,9 @@ uint32 ClientLevel(Item const* item)
     return PreviewOn() && IsScalingItem(proto) ? proto->ItemLevel : 0;
 }
 
-ItemTemplate const* InstanceTemplate(Item const* item)
+ItemTemplate const* ScaledTemplate(ItemTemplate const* base, uint8 level)
 {
-    if (!enabled.load(std::memory_order_relaxed))
-        return nullptr;
-
-    uint8 const level = StoredLevel(item);
-    ItemTemplate const* base = level ? item->GetTemplate() : nullptr;
-    if (!base || level == base->ItemLevel)
+    if (!base || !level || level == base->ItemLevel)
         return nullptr;
 
     ItemLadder::Row const* row = LadderStore::Instance().Row(base->ItemId, level);
@@ -251,6 +246,15 @@ ItemTemplate const* InstanceTemplate(Item const* item)
         scaledRebornArmor.emplace(&scaled->second, row->ArmorReborn);
     }
     return &scaled->second;
+}
+
+ItemTemplate const* InstanceTemplate(Item const* item)
+{
+    if (!enabled.load(std::memory_order_relaxed))
+        return nullptr;
+
+    uint8 const level = StoredLevel(item);
+    return level ? ScaledTemplate(item->GetTemplate(), level) : nullptr;
 }
 
 uint32 WornArmor(Player const* player, ItemTemplate const* proto, uint32 armor)
@@ -684,6 +688,15 @@ bool Handles(uint32 itemId)
 uint8 InstanceLevel(Item const* item)
 {
     return item ? StoredLevel(item) : 0;
+}
+
+ItemTemplate const* DropTemplateFor(Player const* looter, ItemTemplate const* authored)
+{
+    if (!enabled.load(std::memory_order_relaxed) || !looter || !IsScalingItem(authored) || !LootScalesFor(looter))
+        return authored;
+
+    ItemTemplate const* scaled = ScaledTemplate(authored, ItemLadder::ClampLevel(DropKey(looter, 0)));
+    return scaled ? scaled : authored;
 }
 }
 

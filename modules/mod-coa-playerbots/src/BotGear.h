@@ -18,6 +18,10 @@ void SetProbeUnlock(Player* bot, bool unlocked);
 void LockTraining(Player* bot);
 bool Allowed(Player* bot, ItemTemplate const* item);
 bool AllowedAtLevel(uint8 level, ItemTemplate const* item);
+// The template an item instance's stats come from: its scaling row when the instance carries a level of its own.
+ItemTemplate const* Effective(Item const* item);
+// The template `bot` would receive for a dropped item: lifted to its loot level when its loot scales.
+ItemTemplate const* DropTemplate(Player const* bot, ItemTemplate const* authored);
 // Allowed, or would be once the bot gains up to `levelsAhead` levels (class, proficiency and gear
 // rules still apply now).
 bool AllowedSoon(Player* bot, ItemTemplate const* item, uint8 levelsAhead);

@@ -1131,35 +1131,64 @@ static bool CanWearSoon(Player* bot, ItemTemplate const* proto)
     return equip == EQUIP_ERR_CANT_EQUIP_LEVEL_I && BotGear::ProficientIgnoringLevel(bot, proto);
 }
 
-bool IsLootUpgrade(Player* bot, ItemTemplate const* proto)
+static bool SetVerdict(LootVerdict* verdict, char const* reason, bool upgrade)
 {
-    if (!bot || !proto || (proto->Class != ITEM_CLASS_ARMOR && proto->Class != ITEM_CLASS_WEAPON))
-        return false;
-    if (BotAI::IsProfessionTool(proto) || !BotGear::AllowedSoon(bot, proto, sBotMgr->LootNeedLevelsAhead()))
-        return false;
+    if (verdict)
+        verdict->reason = reason;
+    return upgrade;
+}
+
+static bool WearableVerdict(Player* bot, ItemTemplate const* proto, LootVerdict* verdict)
+{
+    if (CanWearSoon(bot, proto))
+        return SetVerdict(verdict, "upgrade", true);
+    return SetVerdict(verdict, "wrong armor or weapon type", false);
+}
+
+bool IsLootUpgrade(Player* bot, ItemTemplate const* proto, LootVerdict* verdict)
+{
+    if (!bot || !proto)
+        return SetVerdict(verdict, "unknown item", false);
+    if (proto->Class != ITEM_CLASS_ARMOR && proto->Class != ITEM_CLASS_WEAPON)
+        return SetVerdict(verdict, "not armor or a weapon", false);
+    if (BotAI::IsProfessionTool(proto))
+        return SetVerdict(verdict, "profession tool", false);
+    if (!BotGear::AllowedSoon(bot, proto, sBotMgr->LootNeedLevelsAhead()))
+        return SetVerdict(verdict, "not usable (class, proficiency, level or gear rules)", false);
 
     uint8 const eslot = bot->FindEquipSlot(proto, NULL_SLOT, true);
     if (eslot == NULL_SLOT)
-        return false;
+        return SetVerdict(verdict, "no equipment slot", false);
 
     BotRole const role = BotAI::GetRole(bot->GetGUID());
     auto const state = states.find(bot->GetGUID());
     uint32 const lockMask = state != states.end() ? state->second.manualEquipLockMask : 0;
     float const newScore = UpgradeScore(bot, proto, role);
+    if (verdict)
+        verdict->score = newScore;
     if (!BotGearPolicy::BeatsWorn(newScore, 0.0f))
-        return false;
+        return SetVerdict(verdict, "scores nothing for this bot", false);
 
+    bool anyOpen = false;
     for (uint8 slot : { eslot, PairedEquipSlot(eslot) })
     {
         if (slot == NULL_SLOT || (slot < 32 && (lockMask & (1u << slot))))
             continue;
-        Item* current = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
-        if (!current || !BotGear::Allowed(bot, current->GetTemplate()))
-            return CanWearSoon(bot, proto);
-        if (BotGearPolicy::BeatsWorn(newScore, UpgradeScore(bot, current->GetTemplate(), role)))
-            return CanWearSoon(bot, proto);
+        anyOpen = true;
+        ItemTemplate const* worn = BotGear::Effective(bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot));
+        if (!worn || !BotGear::Allowed(bot, worn))
+        {
+            if (verdict)
+                verdict->worn = 0.0f;
+            return WearableVerdict(bot, proto, verdict);
+        }
+        float const wornScore = UpgradeScore(bot, worn, role);
+        if (verdict)
+            verdict->worn = wornScore;
+        if (BotGearPolicy::BeatsWorn(newScore, wornScore))
+            return WearableVerdict(bot, proto, verdict);
     }
-    return false;
+    return SetVerdict(verdict, anyOpen ? "not 5% better than what it wears" : "slot locked by the commander", false);
 }
 
 static uint8 UpgradeGroup(uint8 slot)
@@ -1181,7 +1210,7 @@ static std::vector<BotGearPolicy::HeldUpgrade> HeldUpgrades(Player* bot)
     {
         if (!item || BotGear::Archived(item))
             return;
-        ItemTemplate const* proto = item->GetTemplate();
+        ItemTemplate const* proto = BotGear::Effective(item);
         if (!IsLootUpgrade(bot, proto))
             return;
         uint8 const slot = bot->FindEquipSlot(proto, NULL_SLOT, true);
@@ -1210,13 +1239,15 @@ bool IsKeptUpgrade(KeptUpgradeSet const& kept, Item const* item)
     return item && kept.count(item->GetGUID().GetCounter());
 }
 
-bool IsWantedUpgrade(Player* bot, ItemTemplate const* proto)
+bool IsWantedUpgrade(Player* bot, ItemTemplate const* proto, LootVerdict* verdict)
 {
-    if (!IsLootUpgrade(bot, proto))
+    if (!IsLootUpgrade(bot, proto, verdict))
         return false;
     uint8 const slot = bot->FindEquipSlot(proto, NULL_SLOT, true);
-    return BotGearPolicy::OutranksHeld(HeldUpgrades(bot), UpgradeGroup(slot), UpgradeCapacity(slot),
-        UpgradeScore(bot, proto, BotAI::GetRole(bot->GetGUID())));
+    if (BotGearPolicy::OutranksHeld(HeldUpgrades(bot), UpgradeGroup(slot), UpgradeCapacity(slot),
+        UpgradeScore(bot, proto, BotAI::GetRole(bot->GetGUID()))))
+        return true;
+    return SetVerdict(verdict, "already saving a better upgrade for that slot", false);
 }
 } // namespace BotAI
 
@@ -1238,7 +1269,7 @@ void TryUpgradeGearOnce(Player* bot, BotRole role)
     {
         if (!item)
             return false;
-        ItemTemplate const* proto = item->GetTemplate();
+        ItemTemplate const* proto = BotGear::Effective(item);
         if (!BotGear::Allowed(bot, proto))
             return false;
 
@@ -1259,10 +1290,10 @@ void TryUpgradeGearOnce(Player* bot, BotRole role)
         auto locked = [lockMask](uint8 slot) { return slot < 32 && (lockMask & (1u << slot)); };
         auto wornScore = [&](uint8 slot) -> float
         {
-            Item* worn = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
-            if (!worn || !BotGear::Allowed(bot, worn->GetTemplate()))
+            ItemTemplate const* worn = BotGear::Effective(bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot));
+            if (!worn || !BotGear::Allowed(bot, worn))
                 return 0.0f;
-            return ScoreItemForBot(bot, worn->GetTemplate(), role) + BotGear::PowerScore(bot, worn->GetTemplate());
+            return ScoreItemForBot(bot, worn, role) + BotGear::PowerScore(bot, worn);
         };
         // With both rings (or trinkets) worn FindEquipSlot always names the first slot. Replace the weaker one, as
         // IsLootUpgrade judges it, or a saved ring that only beats the second one stays in the bags for good.
@@ -1278,7 +1309,7 @@ void TryUpgradeGearOnce(Player* bot, BotRole role)
         {
             // Small margin, not a strict ">" -- avoids swapping back and forth every scan
             // between two items that score within noise of each other.
-            if (BotGear::Allowed(bot, current->GetTemplate()) && newScore <= wornScore(eslot) * 1.05f)
+            if (BotGear::Allowed(bot, BotGear::Effective(current)) && newScore <= wornScore(eslot) * 1.05f)
                 return false;
         }
 
@@ -1286,9 +1317,10 @@ void TryUpgradeGearOnce(Player* bot, BotRole role)
         if (bot->CanEquipItem(NULL_SLOT, dest, item, true) != EQUIP_ERR_OK)
             return false; // class/race/level can't actually use this one
 
+        float const replacedScore = current ? wornScore(eslot) : 0.0f;
         bot->SwapItem(item->GetPos(), dest);
         LOG_DEBUG(BotAI::BotDebugLog::LoggerName(bot->GetGUID()), "BotAI: bot '{}' equipped '{}' (score {:.0f}) over slot {} (was score {:.0f}).",
-            bot->GetName(), proto->Name1, newScore, uint32(eslot), current ? ScoreItemForBot(bot, current->GetTemplate(), role) : 0.0f);
+            bot->GetName(), proto->Name1, newScore, uint32(eslot), replacedScore);
         return true;
     };
 
@@ -1430,6 +1462,7 @@ bool IsClutterItem(Player* bot, Item const* item, BotRole role, BotAI::KeptUpgra
 
     if (proto->Class != ITEM_CLASS_ARMOR && proto->Class != ITEM_CLASS_WEAPON)
         return false;
+    proto = BotGear::Effective(item);
     if (BotAI::IsLootUpgrade(bot, proto))
     {
         if (BotAI::IsKeptUpgrade(kept, item))
@@ -1447,7 +1480,8 @@ bool IsClutterItem(Player* bot, Item const* item, BotRole role, BotAI::KeptUpgra
 
         // Same 5% margin as TryUpgradeGearOnce, inverted: anything that wouldn't even count as an
         // upgrade there is dead weight here.
-        if (ScoreItemForBot(bot, proto, role) > ScoreItemForBot(bot, current->GetTemplate(), role) * 1.05f)
+        float const wornScore = ScoreItemForBot(bot, BotGear::Effective(current), role);
+        if (ScoreItemForBot(bot, proto, role) > wornScore * 1.05f)
             return false;
     }
 
