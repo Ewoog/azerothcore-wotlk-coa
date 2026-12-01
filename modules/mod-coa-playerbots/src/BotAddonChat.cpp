@@ -744,6 +744,15 @@ void HandleCoaBotMessage(Player* commander, std::string const& body)
         return;
     }
 
+    // SYNCQUESTS:0 makes each grouped own alt's quest log match the commander's: quests the
+    // commander lacks are abandoned, missing ones are shared (QuestInteraction::SyncQuestLogWithAlts).
+    if (verb == "SYNCQUESTS")
+    {
+        LOG_INFO("module.coa-playerbots", "BotAddonChat: '{}' -> SYNCQUESTS.", commander->GetName());
+        QuestInteraction::SyncQuestLogWithAlts(commander);
+        return;
+    }
+
     // GETALTS:0 lists the characters on the commander's own account, so AltBots can drop saved
     // alts that no longer exist (after a character or database wipe) and learn new ones without
     // a login on each. Replies: ALTCHAR:<guid>:<class>:<level>:<race>:<companion online 0/1>:<name>

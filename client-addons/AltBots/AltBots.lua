@@ -12,7 +12,7 @@
 -- each mail rule with its own receiver; sent to the server at login and on every change (RULECLEAR / RULE).
 -- Quick bar and key bindings (Bindings.xml): the same orders for every grouped alt.
 -- Quests tab: each bot's quest log, an All bots view that shows who is missing which
--- quest, a filter, and Share quests (SHAREQUESTS) for your own alts.
+-- quest, a filter, and Share quests (SHAREQUESTS) and Sync quests (SYNCQUESTS) for your own alts.
 -- Party tab: inspect, role, spec, gear preferences, professions, equipped gear
 -- and bags of grouped bots (COABOT GETGEAR/GETBAGS/EQUIP/UNEQUIP/GETPROFS/SETPROF).
 -- It only sends .botcmd chat commands, COABOT addon messages to yourself
@@ -3302,6 +3302,26 @@ function W.ShareQuestsWithAlts()
     SetStatus("Sharing your quests with your grouped alts...")
 end
 
+-- SYNCQUESTS: each of your own grouped alts abandons every quest you do not have and takes the
+-- ones it is missing, so its log matches yours. Other players and their bots are never touched.
+function W.SyncQuestsWithAlts()
+    SendBot("SYNCQUESTS", 0)
+    W.RequestAllQuests()
+    SetStatus("Syncing your grouped alts' quest logs to yours...")
+end
+
+function W.ConfirmSyncQuests()
+    StaticPopupDialogs["ALTBOTS_SYNC_QUESTS"] = {
+        text = "Make every grouped alt's quest log match yours?\n\nYour alts abandon each quest you do not have "
+            .. "(their progress and quest items for it are lost) and take the quests they are missing. "
+            .. "Other players in your group are not affected.",
+        button1 = YES, button2 = NO,
+        OnAccept = W.SyncQuestsWithAlts,
+        timeout = 0, whileDead = 1, hideOnEscape = 1, preferredIndex = 3,
+    }
+    StaticPopup_Show("ALTBOTS_SYNC_QUESTS")
+end
+
 function W.MakeQuestListRow(parent)
     local row = W.MakePartyRow(parent)
     row.info:Hide()
@@ -3765,6 +3785,16 @@ BuildQuestPane = function(body)
         .. "they are not eligible for (level, class, race or prerequisites). Quests you accept are shared the same way "
         .. "automatically. Also /alt share.")
     ui.questShareBtn:SetScript("OnClick", W.ShareQuestsWithAlts)
+
+    ui.questSyncBtn = W.MakeTextBtn(detail, 90, 24, "Sync quests")
+    ui.questSyncBtn:SetPoint("RIGHT", ui.questShareBtn, "LEFT", -4, 0)
+    W.HookTip(ui.questSyncBtn, "Sync quests", "Make each of your own alts in your group carry exactly your quest log: "
+        .. "they abandon every quest you do not have and take the ones they are missing. Quests you both have keep "
+        .. "their progress. Asks first. Other players and their bots are never touched. Also /alt syncquests.")
+    ui.questSyncBtn:SetScript("OnClick", W.ConfirmSyncQuests)
+
+    ui.questName:SetPoint("RIGHT", ui.questSyncBtn, "LEFT", -8, 0)
+    ui.questName:SetJustifyH("LEFT")
 
     ui.questSearch = W.MakeEditBox(detail, 170, 22)
     ui.questSearch:SetPoint("TOPRIGHT", -4, -34)
@@ -4349,6 +4379,7 @@ local function ToggleWindow()
 end
 
 local USAGE = "/alt  open window | /alt invite|solo|despawn <name> | /alt list | /alt sync | /alt prune | /alt share"
+    .. " | /alt syncquests"
     .. " | /alt add <name> <guid> | /alt remove <name> | /alt clear"
     .. " | /alt follow|stay|attack|stopattack|pull|collect <name|all> | /alt farm <name|all> [radius] | /alt farmstop <name|all>"
     .. " | /alt inventory <name|all> | /alt bar | /alt scale <0.6-1.5> | /alt reset | /alt minimap"
@@ -4452,6 +4483,8 @@ SlashCmdList["ALTBOTS"] = function(msg)
     elseif cmd == "share" or cmd == "sharequests" then
         W.ShareQuestsWithAlts()
         Print("Sharing your quests with your grouped alts...")
+    elseif cmd == "syncquests" or cmd == "questsync" then
+        W.ConfirmSyncQuests()
     elseif cmd == "bar" or cmd == "quickbar" then
         SetQuickBarShown(not W.GetQuickBarShown())
         Print(W.GetQuickBarShown() and "Quick bar shown. Drag its blue edge to move it, right-click it to hide."
