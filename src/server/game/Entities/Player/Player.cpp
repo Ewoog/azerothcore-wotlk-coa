@@ -1353,6 +1353,8 @@ bool Player::BuildEnumData(PreparedQueryResult result, WorldPacket* data)
     *data << uint32(petFamily);
 
     std::vector<std::string_view> equipment = Acore::Tokenize(fields[22].Get<std::string_view>(), ' ', false);
+    // A race that wears a creature look in game has no player body for the character screen to dress.
+    bool const weaponsOnly = RaceMgr::HasCustomDisplay(plrRace, gender);
     for (uint8 slot = 0; slot < INVENTORY_SLOT_BAG_END; ++slot)
     {
         uint32 const visualBase = slot * 2;
@@ -1361,6 +1363,9 @@ bool Player::BuildEnumData(PreparedQueryResult result, WorldPacket* data)
         if (visualBase < equipment.size())
         {
             itemId = Acore::StringTo<uint32>(equipment[visualBase]);
+            if (weaponsOnly && slot != EQUIPMENT_SLOT_MAINHAND && slot != EQUIPMENT_SLOT_OFFHAND
+                && slot != EQUIPMENT_SLOT_RANGED)
+                itemId = 0u;
         }
 
         ItemTemplate const* proto = nullptr;
@@ -11529,6 +11534,14 @@ void Player::InitDisplayIds()
         default:
             LOG_ERROR("entities.player", "Invalid gender {} for player", gender);
             return;
+    }
+
+    if (uint32 customDisplay = RaceMgr::GetCustomDisplay(getRace(true), gender, GetByteValue(PLAYER_BYTES, 0),
+        GetByteValue(PLAYER_BYTES, 2)))
+    {
+        SetDisplayId(customDisplay);
+        SetNativeDisplayId(customDisplay);
+        SetByteValue(UNIT_FIELD_BYTES_0, 2, gender);
     }
 }
 

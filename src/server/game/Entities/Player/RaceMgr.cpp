@@ -34,6 +34,7 @@ std::array<uint8, RaceMgr::RACE_ID_LIMIT> RaceMgr::_baseRace = {};
 std::array<uint8, RaceMgr::RACE_ID_LIMIT> RaceMgr::_racialRace = {};
 std::array<uint8, RaceMgr::RACE_ID_LIMIT> RaceMgr::_playableTeam = {};
 std::unordered_set<uint32> RaceMgr::_racialSkillLines;
+std::map<uint16, std::map<uint32, uint32>> RaceMgr::_customDisplays;
 
 RaceMgr::RaceMgr()
 {
@@ -59,6 +60,7 @@ void RaceMgr::LoadRaces()
 
     LoadBaseRaces();
     LoadRacialSkillLines();
+    LoadCustomDisplays();
 
     for (auto const& raceEntry : sChrRacesStore)
     {
@@ -146,6 +148,52 @@ void RaceMgr::LoadRacialSkillLines()
 
         _racialSkillLines.insert(skillId);
     } while (result->NextRow());
+}
+
+void RaceMgr::LoadCustomDisplays()
+{
+    _customDisplays.clear();
+
+    QueryResult result = WorldDatabase.Query("SELECT Race, Gender, LookIndex, DisplayId FROM coa_custom_race_display");
+    if (!result)
+        return;
+
+    do
+    {
+        Field* fields = result->Fetch();
+        uint8 race = fields[0].Get<uint8>();
+        uint8 gender = fields[1].Get<uint8>();
+        uint32 displayId = fields[3].Get<uint32>();
+        if (!sChrRacesStore.LookupEntry(race) || gender > GENDER_FEMALE
+            || !sCreatureDisplayInfoStore.LookupEntry(displayId))
+        {
+            LOG_ERROR("sql.sql", "coa_custom_race_display: invalid race {}, gender {} or display {}, ignoring.", race,
+                gender, displayId);
+            continue;
+        }
+
+        _customDisplays[uint16(race) << 8 | gender][fields[2].Get<uint32>()] = displayId;
+    } while (result->NextRow());
+}
+
+bool RaceMgr::HasCustomDisplay(uint8 race, uint8 gender)
+{
+    return _customDisplays.contains(uint16(race) << 8 | gender);
+}
+
+uint32 RaceMgr::GetCustomDisplay(uint8 race, uint8 gender, uint8 skin, uint8 hairStyle)
+{
+    auto const looks = _customDisplays.find(uint16(race) << 8 | gender);
+    if (looks == _customDisplays.end())
+        return 0;
+
+    if (auto const look = looks->second.find(uint32(hairStyle) * 32 + skin); look != looks->second.end())
+        return look->second;
+
+    if (auto const look = looks->second.find(skin); look != looks->second.end())
+        return look->second;
+
+    return std::next(looks->second.begin(), skin % looks->second.size())->second;
 }
 
 uint32 RaceMgr::RaceBit(uint8 race)
