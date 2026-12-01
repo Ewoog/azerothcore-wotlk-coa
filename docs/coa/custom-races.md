@@ -33,8 +33,8 @@ Murloc (races 30 and 31) has no dressable player body. `coa_custom_race_display`
 chosen by hair style * 32 + skin colour, then by skin colour (`RaceMgr::GetCustomDisplay`), and the character screen
 lists only its weapons. The looks come from the pack core's `custom_race_display`.
 
-Classic classes (1 to 9 and 11) have no CoA starting kit. On a CoA realm they learn the level-1 spells of the pack's
-vanilla class book (trainer 900100) on their first login, and the Book of Ascension creatures teach the rest of it.
+The pack's create screen also offers the classic classes (1 to 9 and 11). A CoA realm gives them no spells, so the
+server refuses them: `CharacterCreating.Disabled.ClassMask = 1535` in `worldserver.conf`.
 
 Companion bots need `CoACustomRaces.Enable = 1` and `CoACustomRaces.BotsEnable = 1` in `mod_coa_playerbots.conf`.
 
