@@ -907,7 +907,7 @@ namespace
         {
             if (!item || !item->GetTemplate())
                 return false;
-            ItemTemplate const* proto = item->GetTemplate();
+            ItemTemplate const* proto = BotGear::Effective(item);
             if (!IsGearProto(proto))
                 return false;
             if (BotAI::IsProfessionTool(proto))
@@ -923,7 +923,7 @@ namespace
             float newScore = BotAI::ScoreItemForBot(bot, proto, role);
             if (current)
             {
-                float currentScore = BotAI::ScoreItemForBot(bot, current->GetTemplate(), role);
+                float currentScore = BotAI::ScoreItemForBot(bot, BotGear::Effective(current), role);
                 if (newScore <= currentScore * 1.05f)
                     return false;
             }
@@ -974,7 +974,7 @@ namespace
         {
             if (!item || !item->GetTemplate())
                 return;
-            ItemTemplate const* proto = item->GetTemplate();
+            ItemTemplate const* proto = BotGear::Effective(item);
             if (!IsGearProto(proto))
                 return;
             if (proto->Quality >= ITEM_QUALITY_EPIC)
@@ -996,7 +996,7 @@ namespace
             if (!c.upcoming || c.eslot == NULL_SLOT)
                 continue;
             Item* current = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, c.eslot);
-            float currentScore = current ? BotAI::ScoreItemForBot(bot, current->GetTemplate(), role) : 0.0f;
+            float currentScore = current ? BotAI::ScoreItemForBot(bot, BotGear::Effective(current), role) : 0.0f;
             if (current && c.score <= currentScore * 1.05f)
                 continue;
             auto it = bestSpareScore.find(c.eslot);
@@ -1024,7 +1024,7 @@ namespace
             }
 
             Item* current = (c.eslot != NULL_SLOT) ? bot->GetItemByPos(INVENTORY_SLOT_BAG_0, c.eslot) : nullptr;
-            float currentScore = current ? BotAI::ScoreItemForBot(bot, current->GetTemplate(), role) : 0.0f;
+            float currentScore = current ? BotAI::ScoreItemForBot(bot, BotGear::Effective(current), role) : 0.0f;
             bool upgrade = current ? (c.score > currentScore * 1.05f) : (c.eslot != NULL_SLOT);
             bool uselessBlue = proto->Quality >= ITEM_QUALITY_RARE
                 && current && c.score < currentScore * 0.5f;
@@ -1040,7 +1040,7 @@ namespace
 
     bool IsOutgrownGearItem(Player* bot, Item const* item)
     {
-        ItemTemplate const* proto = item->GetTemplate();
+        ItemTemplate const* proto = BotGear::Effective(item);
         if (!proto || (proto->Class != ITEM_CLASS_ARMOR && proto->Class != ITEM_CLASS_WEAPON))
             return false;
         uint8 eslot = bot->FindEquipSlot(proto, NULL_SLOT, true);
@@ -1050,7 +1050,8 @@ namespace
         if (!current)
             return false;
         BotRole role = BotAI::GetRole(bot->GetGUID());
-        if (BotAI::ScoreItemForBot(bot, proto, role) > BotAI::ScoreItemForBot(bot, current->GetTemplate(), role) * 1.05f)
+        float const wornScore = BotAI::ScoreItemForBot(bot, BotGear::Effective(current), role);
+        if (BotAI::ScoreItemForBot(bot, proto, role) > wornScore * 1.05f)
             return false;
         uint32 const keepQuality = sBotMgr->InventoryKeepQuality();
         if (proto->Quality >= keepQuality && CountFreeGeneralSlotsLocal(bot) > _settings.freeSlotTarget)

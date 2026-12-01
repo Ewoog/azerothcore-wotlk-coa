@@ -5594,16 +5594,22 @@ void BotMgr::Update(uint32 diff)
             auto voteItr = roll->playerVote.find(bot->GetGUID());
             if (voteItr != roll->playerVote.end() && voteItr->second == NOT_EMITED_YET)
             {
-                ItemTemplate const* proto = sObjectMgr->GetItemTemplate(roll->itemid);
+                ItemTemplate const* proto = BotGear::DropTemplate(bot, sObjectMgr->GetItemTemplate(roll->itemid));
                 bool const needOffered = roll->rollVoteMask & ROLL_FLAG_TYPE_NEED;
-                bool const upgrade = _lootNeedOnUpgrades && needOffered && BotAI::IsWantedUpgrade(bot, proto);
+                BotAI::LootVerdict verdict;
+                if (!_lootNeedOnUpgrades)
+                    verdict.reason = "Need on upgrades is off";
+                else if (!needOffered)
+                    verdict.reason = "the roll offers no Need";
+                bool const upgrade = _lootNeedOnUpgrades && needOffered && BotAI::IsWantedUpgrade(bot, proto, &verdict);
                 BotGearPolicy::LootRoll const choice = BotGearPolicy::ChooseLootRoll(
                     _lootNeedOnUpgrades, needOffered, upgrade, MatchesGearPreference(bot, roll->itemid));
-                char const* const label = choice == BotGearPolicy::LootRoll::Need ? "Need (upgrade)" :
-                    choice == BotGearPolicy::LootRoll::Greed ? "Greed" : "Pass (wrong armor/weapon type)";
-                LOG_DEBUG(BotAI::BotDebugLog::LoggerName(bot->GetGUID()),
-                    "BotMgr: bot '{}' rolling {} on item {} (slot {}).",
-                    bot->GetName(), label, roll->itemid, roll->itemSlot);
+                char const* const label = choice == BotGearPolicy::LootRoll::Need ? "Need" :
+                    choice == BotGearPolicy::LootRoll::Greed ? "Greed" : "Pass";
+                LOG_INFO("module.coa-playerbots.loot",
+                    "Loot roll: '{}' (level {}) rolls {} on item {} ilvl {} req {}: {} (score {:.1f}, worn {:.1f}).",
+                    bot->GetName(), uint32(bot->GetLevel()), label, roll->itemid, proto ? proto->ItemLevel : 0,
+                    proto ? proto->RequiredLevel : 0, verdict.reason, verdict.score, verdict.worn);
                 DoRollVote(session, roll, choice == BotGearPolicy::LootRoll::Need ? ROLL_NEED :
                     choice == BotGearPolicy::LootRoll::Greed ? ROLL_GREED : ROLL_PASS);
             }
