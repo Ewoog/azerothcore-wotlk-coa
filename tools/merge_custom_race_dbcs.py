@@ -69,9 +69,13 @@ class Dbc:
         return struct.unpack_from('<I', record, index * 4)[0]
 
     def is_string_start(self, offset):
-        return offset == 0 or (offset < len(self.strings) and self.strings[offset - 1] == 0)
+        if offset >= len(self.strings):
+            return offset == 0
+        return offset == 0 or self.strings[offset - 1] == 0 or self.strings[offset] == 0
 
     def text(self, offset):
+        if offset >= len(self.strings):
+            return b''
         return self.strings[offset:self.strings.index(b'\0', offset)]
 
 
@@ -123,8 +127,12 @@ class StringBlock:
             position = end + 1
 
     def offset(self, text):
-        if not text:
-            return 0
+        if not text and text not in self.offsets:
+            terminator = self.data.find(b'\0')
+            if terminator < 0:
+                terminator = len(self.data)
+                self.data += b'\0'
+            self.offsets[text] = terminator
         if text not in self.offsets:
             self.offsets[text] = len(self.data)
             self.data += text + b'\0'
