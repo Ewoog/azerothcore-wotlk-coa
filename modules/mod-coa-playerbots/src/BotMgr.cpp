@@ -12,6 +12,8 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
+#include <functional>
 #include <limits>
 #include "AccountMgr.h"
 #include "AscensionClassServiceBridge.h"
@@ -437,6 +439,11 @@ constexpr float HUNT_RETRY_AVOID_RADIUS = 100.0f;
 // A retry/first pick chooses at random among this many nearest level-appropriate spawns, so
 // repeated retries spread over a hunting area instead of always naming the same single mob.
 constexpr std::size_t HUNT_NEAREST_CANDIDATES = 6;
+// Spot scoring (ResolveHuntLocation): spawns this close count as one hunting pack; up to this many
+// candidates are scored; travel of this many yards halves a same-map spot's score.
+constexpr float HUNT_CLUSTER_RADIUS = 70.0f;
+constexpr std::size_t HUNT_CLUSTER_CANDIDATES = 60;
+constexpr float HUNT_CLUSTER_DISTANCE_HALVING = 1500.0f;
 // A new spot on the bot's own map further than this is teleported to rather than walked: a
 // "nearest" node spawn can sit on the far side of a continent (or across water), and walking
 // there took most of the order's time before anything was gathered. Closer spots are walked so
@@ -471,6 +478,51 @@ void CollectLootEntries(std::string const& sql, std::unordered_set<uint32>& out)
             out.insert(r->Fetch()[0].Get<uint32>());
         } while (r->NextRow());
     }
+}
+
+// A creature source is farmed only when its chance is at least this share of a typical source's
+// (the 75th percentile), capped so an item whose best sources are common never drops ordinary ones.
+constexpr float HUNT_SOURCE_MIN_SHARE = 0.2f;
+constexpr float HUNT_SOURCE_MIN_CHANCE_CAP = 5.0f;
+
+// Loot id -> % chance that one roll of `table` yields itemEntry, directly or through one level of
+// reference_loot_template. A 0-chance row in a group shares that group's chance equally with the
+// group's other 0-chance rows what the group's explicit chances leave (0 outside a group); a
+// reference row rolls MaxCount times.
+std::string GroupShareSql(std::string const& table, std::string const& row)
+{
+    return Acore::StringFormat(
+        "IF({1}.GroupId = 0, 0, GREATEST(0, 100.0 - "
+        "(SELECT COALESCE(SUM(g.Chance), 0) FROM {0} g "
+        "WHERE g.Entry = {1}.Entry AND g.GroupId = {1}.GroupId AND g.Chance > 0)) / "
+        "(SELECT COUNT(*) FROM {0} g WHERE g.Entry = {1}.Entry AND g.GroupId = {1}.GroupId AND g.Chance = 0))",
+        table, row);
+}
+
+void CollectLootChances(std::string const& table, uint32 itemEntry, std::unordered_map<uint32, float>& out)
+{
+    auto const add = [&out](QueryResult result)
+    {
+        if (!result)
+            return;
+        do
+        {
+            Field* fields = result->Fetch();
+            float const chance = std::min(fields[1].Get<float>(), 100.0f);
+            float& best = out[fields[0].Get<uint32>()];
+            best = std::max(best, chance);
+        } while (result->NextRow());
+    };
+    add(WorldDatabase.Query(
+        "SELECT t.Entry, MAX(IF(t.Chance > 0, t.Chance, {2})) "
+        "FROM {0} t WHERE t.Reference = 0 AND t.Item = {1} GROUP BY t.Entry", table, itemEntry,
+        GroupShareSql(table, "t")));
+    add(WorldDatabase.Query(
+        "SELECT t.Entry, MAX(IF(t.Chance > 0, t.Chance, 100.0) / 100.0 * GREATEST(t.MaxCount, 1) * "
+        "IF(r.Chance > 0, r.Chance, {2})) "
+        "FROM {0} t JOIN reference_loot_template r ON r.Entry = t.Reference "
+        "WHERE t.Reference <> 0 AND r.Reference = 0 AND r.Item = {1} GROUP BY t.Entry", table, itemEntry,
+        GroupShareSql("reference_loot_template", "r")));
 }
 
 // One-time (per item, see BotMgr::GetGatherSourceInfo's cache) world-DB lookup of everything a
@@ -541,23 +593,20 @@ BotMgr::GatherSourceInfo BuildGatherSourceInfo(uint32 itemEntry)
         return info;
     }
 
-    std::unordered_set<uint32> corpseLootIds;
-    CollectLootEntries("SELECT DISTINCT Entry FROM creature_loot_template WHERE Reference = 0 AND Item = " + item, corpseLootIds);
-    CollectLootEntries("SELECT DISTINCT clt.Entry FROM creature_loot_template clt "
-        "JOIN reference_loot_template rlt ON rlt.Entry = clt.Reference "
-        "WHERE clt.Reference <> 0 AND rlt.Reference = 0 AND rlt.Item = " + item, corpseLootIds);
-
-    std::unordered_set<uint32> skinLootIds;
-    CollectLootEntries("SELECT DISTINCT Entry FROM skinning_loot_template WHERE Reference = 0 AND Item = " + item, skinLootIds);
-    CollectLootEntries("SELECT DISTINCT slt.Entry FROM skinning_loot_template slt "
-        "JOIN reference_loot_template rlt ON rlt.Entry = slt.Reference "
-        "WHERE slt.Reference <> 0 AND rlt.Reference = 0 AND rlt.Item = " + item, skinLootIds);
-
-    if (corpseLootIds.empty() && skinLootIds.empty())
+    std::unordered_map<uint32, float> corpseLootChance;
+    CollectLootChances("creature_loot_template", itemEntry, corpseLootChance);
+    std::unordered_map<uint32, float> skinLootChance;
+    CollectLootChances("skinning_loot_template", itemEntry, skinLootChance);
+    if (corpseLootChance.empty() && skinLootChance.empty())
         return info;
 
-    std::unordered_map<uint32, std::pair<uint8, uint8>> levels; // creature entry -> min/max level
-    std::unordered_set<uint32> skinOnlyEntries;
+    struct Source
+    {
+        uint8 minLevel, maxLevel;
+        float corpseChance, skinChance;
+        bool spawned;
+    };
+    std::unordered_map<uint32, Source> sources; // creature entry -> what one kill of it is worth
     if (CreatureTemplateContainer const* templates = sObjectMgr->GetCreatureTemplates())
     {
         for (auto const& [entry, ct] : *templates)
@@ -566,38 +615,79 @@ BotMgr::GatherSourceInfo BuildGatherSourceInfo(uint32 itemEntry)
             // sent to farm (and usually live in instances anyway).
             if (ct.rank != CREATURE_ELITE_NORMAL)
                 continue;
-            bool const corpse = ct.lootid && corpseLootIds.count(ct.lootid);
+            auto const corpse = ct.lootid ? corpseLootChance.find(ct.lootid) : corpseLootChance.end();
             // Skinning loot opened with Herbalism/Mining/Engineering is not something the hunt
             // loop's Skinning cast can open, so those creatures don't count as hide sources.
-            bool const skin = ct.SkinLootId && skinLootIds.count(ct.SkinLootId) && ct.GetRequiredLootSkill() == SKILL_SKINNING;
-            if (!corpse && !skin)
+            auto const skin = ct.SkinLootId && ct.GetRequiredLootSkill() == SKILL_SKINNING
+                ? skinLootChance.find(ct.SkinLootId) : skinLootChance.end();
+            float const corpseChance = corpse != corpseLootChance.end() ? corpse->second : 0.0f;
+            float const skinChance = skin != skinLootChance.end() ? skin->second : 0.0f;
+            if (corpseChance <= 0.0f && skinChance <= 0.0f)
                 continue;
-            if (corpse)
-                info.huntCorpseEntries.insert(entry);
-            if (skin)
-                info.huntSkinEntries.insert(entry);
-            if (skin && !corpse)
-                skinOnlyEntries.insert(entry);
-            levels[entry] = { ct.minlevel, ct.maxlevel };
+            sources[entry] = { ct.minlevel, std::max(ct.minlevel, ct.maxlevel), corpseChance, skinChance, false };
         }
     }
 
-    uint8 minLevel = 0;
+    std::vector<CreatureData const*> spawns;
     for (auto const& [spawnId, data] : sObjectMgr->GetAllCreatureData())
     {
         if (!IsOpenWorldContinent(data.mapid))
             continue;
-        auto lv = levels.find(data.id);
-        if (lv == levels.end())
+        auto src = sources.find(data.id);
+        if (src == sources.end())
+            continue;
+        src->second.spawned = true;
+        spawns.push_back(&data);
+    }
+
+    // Rare stray drops (Light Leather at 0.1% off Springpaw corpses, Runecloth off a low-level
+    // mob) are not farming targets: they pulled bots to the wrong creatures, and made a leather
+    // order look like a corpse-drop item so the bot never learned Skinning for it.
+    std::vector<float> chances;
+    for (auto const& [entry, src] : sources)
+    {
+        if (!src.spawned)
+            continue;
+        if (src.corpseChance > 0.0f)
+            chances.push_back(src.corpseChance);
+        if (src.skinChance > 0.0f)
+            chances.push_back(src.skinChance);
+    }
+    float minChance = 0.0f;
+    if (!chances.empty())
+    {
+        std::sort(chances.begin(), chances.end(), std::greater<float>());
+        float const typical = chances[chances.size() / 4];
+        minChance = std::min(typical * HUNT_SOURCE_MIN_SHARE, HUNT_SOURCE_MIN_CHANCE_CAP);
+    }
+    for (auto& [entry, src] : sources)
+    {
+        if (src.corpseChance < minChance)
+            src.corpseChance = 0.0f;
+        if (src.skinChance < minChance)
+            src.skinChance = 0.0f;
+        if (src.corpseChance > 0.0f)
+            info.huntCorpseEntries.insert(entry);
+        if (src.skinChance > 0.0f)
+            info.huntSkinEntries.insert(entry);
+    }
+
+    uint8 minLevel = 0;
+    for (CreatureData const* data : spawns)
+    {
+        Source const& src = sources[data->id];
+        if (src.corpseChance <= 0.0f && src.skinChance <= 0.0f)
             continue;
         BotMgr::HuntSpawn spawn;
-        spawn.mapId = data.mapid;
-        spawn.x = data.posX;
-        spawn.y = data.posY;
-        spawn.z = data.posZ;
-        spawn.minLevel = lv->second.first;
-        spawn.maxLevel = std::max(lv->second.first, lv->second.second);
-        spawn.skinOnly = skinOnlyEntries.count(data.id) != 0;
+        spawn.mapId = data->mapid;
+        spawn.x = data->posX;
+        spawn.y = data->posY;
+        spawn.z = data->posZ;
+        spawn.minLevel = src.minLevel;
+        spawn.maxLevel = src.maxLevel;
+        spawn.skinOnly = src.corpseChance <= 0.0f;
+        spawn.corpseChance = src.corpseChance;
+        spawn.skinChance = src.skinChance;
         info.huntSpawns.push_back(spawn);
         if (!minLevel || spawn.minLevel < minLevel)
             minLevel = spawn.minLevel;
@@ -607,9 +697,9 @@ BotMgr::GatherSourceInfo BuildGatherSourceInfo(uint32 itemEntry)
 }
 
 // Picks a hunting spot for a drop/skin-sourced order. Order of preference:
-//  1. same map as the bot, maxlevel <= bot level + GATHER_LEVEL_TOLERANCE -- random among the
-//     HUNT_NEAREST_CANDIDATES nearest (walkable, and a retry lands somewhere new);
-//  2. another continent, same level rule -- random (teleport);
+//  1. same map as the bot, maxlevel <= bot level + GATHER_LEVEL_TOLERANCE -- the densest packs of
+//     good sources near the bot (pickBestCluster; random among the top few so a retry moves on);
+//  2. another continent, same level rule -- the densest packs among a random sample (teleport);
 //  3. any level, lowest-level spawns first, same map preferred;
 // always skipping spawns within HUNT_RETRY_AVOID_RADIUS of `avoid*` when hasAvoid (a retry) and
 // at least one other spawn exists.
@@ -650,9 +740,50 @@ bool ResolveHuntLocation(BotMgr::GatherSourceInfo const& info, Player* bot, bool
     // A hide source only helps a bot whose Skinning can open at least its lowest-level spawns:
     // sending a skill-1 skinner to level-30 beasts killed them all and never got a hide.
     uint32 const skinSkill = bot->HasSkill(SKILL_SKINNING) ? bot->GetSkillValue(SKILL_SKINNING) : 0;
-    auto skinnable = [&](BotMgr::HuntSpawn const& s)
+    auto canSkin = [&](BotMgr::HuntSpawn const& s)
     {
-        return !s.skinOnly || (bot->HasSkill(SKILL_SKINNING) && SkinningSkillForLevel(s.minLevel) <= skinSkill);
+        return s.skinChance > 0.0f && bot->HasSkill(SKILL_SKINNING) && SkinningSkillForLevel(s.minLevel) <= skinSkill;
+    };
+    auto skinnable = [&](BotMgr::HuntSpawn const& s) { return !s.skinOnly || canSkin(s); };
+    // Expected % of the item per kill for this bot: the corpse roll, plus the hide when it can skin.
+    auto yield = [&](BotMgr::HuntSpawn const& s) { return s.corpseChance + (canSkin(s) ? s.skinChance : 0.0f); };
+
+    // The best spot is a dense pack of good sources near the bot, not the single nearest spawn: a
+    // lone spawn left the bot idle until its respawn and burned a retry. Each candidate scores the
+    // summed yield of every eligible spawn within HUNT_CLUSTER_RADIUS, discounted by distance.
+    auto pickBestCluster = [&](std::vector<BotMgr::HuntSpawn const*>& pool, bool sameMap)
+    {
+        std::vector<BotMgr::HuntSpawn const*> candidates = pool;
+        if (candidates.size() > HUNT_CLUSTER_CANDIDATES)
+        {
+            if (sameMap)
+                std::partial_sort(candidates.begin(), candidates.begin() + HUNT_CLUSTER_CANDIDATES, candidates.end(),
+                    [&](BotMgr::HuntSpawn const* a, BotMgr::HuntSpawn const* b) { return distSq(*a) < distSq(*b); });
+            else
+                for (std::size_t i = 0; i < HUNT_CLUSTER_CANDIDATES; ++i)
+                    std::swap(candidates[i], candidates[urand(uint32(i), uint32(candidates.size() - 1))]);
+            candidates.resize(HUNT_CLUSTER_CANDIDATES);
+        }
+        std::vector<std::pair<float, BotMgr::HuntSpawn const*>> scored;
+        scored.reserve(candidates.size());
+        for (BotMgr::HuntSpawn const* c : candidates)
+        {
+            float cluster = 0.0f;
+            for (BotMgr::HuntSpawn const* o : pool)
+            {
+                if (o->mapId != c->mapId)
+                    continue;
+                float const dx = o->x - c->x, dy = o->y - c->y;
+                if (dx * dx + dy * dy <= HUNT_CLUSTER_RADIUS * HUNT_CLUSTER_RADIUS)
+                    cluster += yield(*o);
+            }
+            float const travel = sameMap ? std::sqrt(distSq(*c)) / HUNT_CLUSTER_DISTANCE_HALVING : 0.0f;
+            scored.emplace_back(cluster / (1.0f + travel), c);
+        }
+        std::size_t const n = std::min(HUNT_NEAREST_CANDIDATES / 2, scored.size());
+        std::partial_sort(scored.begin(), scored.begin() + n, scored.end(),
+            [](auto const& a, auto const& b) { return a.first > b.first; });
+        return pick(*scored[urand(0, uint32(n - 1))].second);
     };
 
     // Passes: avoid+skill, skill, avoid, nothing -- each drops a rule only when the stricter one left nothing.
@@ -674,14 +805,9 @@ bool ResolveHuntLocation(BotMgr::GatherSourceInfo const& info, Player* bot, bool
         }
 
         if (!sameMap.empty())
-        {
-            std::size_t const n = std::min(HUNT_NEAREST_CANDIDATES, sameMap.size());
-            std::partial_sort(sameMap.begin(), sameMap.begin() + n, sameMap.end(),
-                [&](BotMgr::HuntSpawn const* a, BotMgr::HuntSpawn const* b) { return distSq(*a) < distSq(*b); });
-            return pick(*sameMap[urand(0, uint32(n - 1))]);
-        }
+            return pickBestCluster(sameMap, true);
         if (!otherMap.empty())
-            return pick(*otherMap[urand(0, uint32(otherMap.size() - 1))]);
+            return pickBestCluster(otherMap, false);
         if (!anyLevel.empty())
         {
             std::sort(anyLevel.begin(), anyLevel.end(), [&](BotMgr::HuntSpawn const* a, BotMgr::HuntSpawn const* b)
