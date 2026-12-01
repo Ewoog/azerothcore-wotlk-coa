@@ -9,7 +9,7 @@ LOCALES = 16
 SPELL_FIELDS = 234
 SPELL_STRINGS = [*range(136, 136 + LOCALES), *range(153, 153 + LOCALES),
                  *range(170, 170 + LOCALES), *range(187, 187 + LOCALES)]
-TRIGGER_SPELL_FIELDS = (113, 114, 115)
+TRIGGER_SPELL_FIELDS = (116, 117, 118)
 DEPENDENCIES = {
     'SpellCastTimes.dbc': ((28,), []),
     'SpellDuration.dbc': ((40,), []),
@@ -20,22 +20,25 @@ DEPENDENCIES = {
 }
 
 
-def append_rows(ours, pack, wanted, string_fields):
+def append_rows(ours, pack, wanted, string_fields, replace=frozenset()):
     block = StringBlock(ours.strings)
     our_rows, pack_rows = keyed(ours, False), keyed(pack, False)
     if our_rows is None or pack_rows is None:
         raise ValueError('table has duplicate ids')
+    replaced = {key for key in replace if key in pack_rows and key in our_rows}
     added = sorted(key for key in wanted if key in pack_rows and key not in our_rows)
-    records = list(ours.records) + [relocate(pack_rows[key], pack, string_fields, block) for key in added]
-    return ours.pack(records, bytes(block.data)), added
+    records = [relocate(pack_rows[ours.field(record, 0)], pack, string_fields, block)
+               if ours.field(record, 0) in replaced else record for record in ours.records]
+    records += [relocate(pack_rows[key], pack, string_fields, block) for key in added]
+    return ours.pack(records, bytes(block.data)), sorted(replaced | set(added))
 
 
-def spell_closure(pack, ours, ids):
+def spell_closure(pack, ours, ids, replace=frozenset()):
     pack_rows, our_rows = keyed(pack, False), keyed(ours, False)
     wanted, queue = set(), [spell for spell in ids if spell in pack_rows]
     while queue:
         spell = queue.pop()
-        if spell in wanted or spell in our_rows:
+        if spell in wanted or (spell in our_rows and spell not in replace):
             continue
         wanted.add(spell)
         queue.extend(trigger for trigger in (pack.field(pack_rows[spell], index) for index in TRIGGER_SPELL_FIELDS)
@@ -43,13 +46,13 @@ def spell_closure(pack, ours, ids):
     return wanted
 
 
-def append_spells(tables_ours, tables_pack, ids):
+def append_spells(tables_ours, tables_pack, ids, replace=frozenset()):
     ours, pack = Dbc(tables_ours['Spell.dbc']), Dbc(tables_pack['Spell.dbc'])
     for side in (ours, pack):
         if side.fields != SPELL_FIELDS or side.size != SPELL_FIELDS * 4:
             raise ValueError(f'Spell.dbc layout {side.fields}x{side.size} is not the 3.3.5 layout')
-    wanted = spell_closure(pack, ours, ids)
-    spell_data, added = append_rows(ours, pack, wanted, SPELL_STRINGS)
+    wanted = spell_closure(pack, ours, ids, replace)
+    spell_data, added = append_rows(ours, pack, wanted, SPELL_STRINGS, replace & wanted)
     output = {'Spell.dbc': spell_data}
     pack_rows = keyed(pack, False)
     report = {'Spell.dbc': added, 'missing': sorted(spell for spell in ids if spell not in pack_rows
@@ -72,6 +75,7 @@ def main():
     parser.add_argument('--pack', type=Path, required=True)
     parser.add_argument('--ids', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--replace', type=Path)
     args = parser.parse_args()
     names = ['Spell.dbc', *DEPENDENCIES]
     tables_ours, tables_pack = {}, {}
@@ -79,7 +83,8 @@ def main():
         ours_file, pack_file = find(args.ours, name), find(args.pack, name)
         if ours_file and pack_file:
             tables_ours[name], tables_pack[name] = ours_file.read_bytes(), pack_file.read_bytes()
-    output, report = append_spells(tables_ours, tables_pack, read_ids(args.ids))
+    output, report = append_spells(tables_ours, tables_pack, read_ids(args.ids),
+                                   read_ids(args.replace) if args.replace else frozenset())
     args.out.mkdir(parents=True, exist_ok=True)
     for name, data in output.items():
         (args.out / name).write_bytes(data)
