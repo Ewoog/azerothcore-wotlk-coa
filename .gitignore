@@ -13,6 +13,7 @@
 !/modules/mod-ah-bot/
 !/modules/mod-ale/
 !/modules/mod-coa-devmenu/
+!/modules/mod-coa-custom-racials/
 !/modules/*.md
 !/modules/*.sh
 !/modules/CMakeLists.txt

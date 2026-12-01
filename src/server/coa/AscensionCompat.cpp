@@ -72,6 +72,7 @@
 #include "AscensionLfgObjective.h"
 #include "AscensionLiveBaselineData.h"
 #include "AscensionRacialAbilities.h"
+#include "CoaCustomRacials.h"
 #include "AscensionPrimalistEarthquake.h"
 #include "AscensionPrimalistEarthshaping.h"
 #include "AscensionPrimalistSpiritBeast.h"
@@ -811,15 +812,26 @@ AscensionCompatData::StarterKit const *GetStarterKit(uint8 playerClass) {
   return itr == AscensionCompatData::StarterKits.end() ? nullptr : &*itr;
 }
 
+static uint8 StockRacialRace(Player const* player)
+{
+    uint8 const race = player->getRace(true);
+    return GetCoaCustomRacial(race) ? uint8(RACE_NONE) : RaceMgr::GetRacialRace(race);
+}
+
 std::vector<uint32> GetAscensionRacialSpells(Player const* player)
 {
-    uint8 const racialRace = RaceMgr::GetRacialRace(player->getRace(true));
+    uint8 const racialRace = StockRacialRace(player);
     std::vector<uint32> spells;
     for (auto const& skill : AscensionRacialAbilities::Skills)
         if (skill.RaceId == racialRace)
             for (SkillLineAbilityEntry const* ability : GetSkillLineAbilitiesBySkillLine(skill.SkillId))
                 if (AscensionRacialAbilities::CanLearn(*ability, racialRace, player->getClass()))
                     spells.push_back(ability->Spell);
+
+    if (CoaCustomRacial const* custom = GetCoaCustomRacial(player->getRace(true)))
+        for (uint32 spell : custom->Spells)
+            if (spell)
+                spells.push_back(spell);
 
     std::sort(spells.begin(), spells.end());
     spells.erase(std::unique(spells.begin(), spells.end()), spells.end());
@@ -828,7 +840,7 @@ std::vector<uint32> GetAscensionRacialSpells(Player const* player)
 
 bool IsForeignRacialSpell(Player const* player, uint32 spellId)
 {
-    uint8 const racialRace = RaceMgr::GetRacialRace(player->getRace(true));
+    uint8 const racialRace = StockRacialRace(player);
     auto const bounds = sSpellMgr->GetSkillLineAbilityMapBounds(spellId);
     if (bounds.first == bounds.second)
         return false;
@@ -876,7 +888,7 @@ bool CanGrantAscensionRacialSpell(Player const* player, uint32 spellId)
 {
     if (!AscensionFelsworn::CanLearnRift(player, spellId))
         return false;
-    uint8 const racialRace = RaceMgr::GetRacialRace(player->getRace(true));
+    uint8 const racialRace = StockRacialRace(player);
     bool racial = false;
     auto const bounds = sSpellMgr->GetSkillLineAbilityMapBounds(spellId);
     for (auto itr = bounds.first; itr != bounds.second; ++itr)

@@ -76,6 +76,8 @@
 #include "PetitionMgr.h"
 #include "QuestDef.h"
 #include "RaceMgr.h"
+#include "CoaCustomRacials.h"
+#include "KyrianRacials.h"
 #include "RBAC.h"
 #include "Realm.h"
 #include "ReputationMgr.h"
@@ -13012,6 +13014,9 @@ void Player::learnQuestRewardedSpells()
 
 void Player::learnSkillRewardedSpells(uint32 skill_id, uint32 skill_value)
 {
+    if (GetCoaCustomRacial(getRace(true)) && IsCoaVanillaRacialSkill(skill_id))
+        return;
+
     uint32 raceMask  = sRaceMgr->GetSkillRaceMask(getRace(true), skill_id);
     uint32 classMask = getClassMask();
 
@@ -15196,6 +15201,9 @@ void Player::HandleFall(MovementInfo const& movementInfo)
 
                 if (HasAura(SPELL_DIVINE_PROTECTION))
                     damage /= 2;
+
+                if (getRace(true) == KyrianRacials::Race && HasAura(KyrianRacials::AscendedWings))
+                    damage = CalculatePct(damage, 100 - KyrianRacials::FallReductionPercent);
 
                 final_damage = EnvironmentalDamage(DAMAGE_FALL, damage);
             }
