@@ -30,8 +30,9 @@ uint32 RaceMgr::_playableRaceMask = 0;
 uint32 RaceMgr::_allianceRaceMask = 0;
 uint32 RaceMgr::_hordeRaceMask = 0;
 
-std::array<uint8, 33> RaceMgr::_baseRace = {};
-std::array<uint8, 33> RaceMgr::_racialRace = {};
+std::array<uint8, RaceMgr::RACE_ID_LIMIT> RaceMgr::_baseRace = {};
+std::array<uint8, RaceMgr::RACE_ID_LIMIT> RaceMgr::_racialRace = {};
+std::array<uint8, RaceMgr::RACE_ID_LIMIT> RaceMgr::_playableTeam = {};
 std::unordered_set<uint32> RaceMgr::_racialSkillLines;
 
 RaceMgr::RaceMgr()
@@ -54,6 +55,7 @@ void RaceMgr::LoadRaces()
     _playableRaceMask = 0;
     _hordeRaceMask    = 0;
     _allianceRaceMask = 0;
+    _playableTeam.fill(0);
 
     LoadBaseRaces();
     LoadRacialSkillLines();
@@ -72,9 +74,10 @@ void RaceMgr::LoadRaces()
         if (GetMaxRaces() <= raceId)
             SetMaxRaces(raceId + 1);
 
-        uint32 raceBit = (1 << (raceId - 1));
+        uint32 raceBit = RaceBit(raceId);
 
         _playableRaceMask |= raceBit;
+        _playableTeam[raceId] = alliance + 1;
 
         if (alliance == ALLIANCE_HORDE)
             _hordeRaceMask |= raceBit;
@@ -116,6 +119,12 @@ void RaceMgr::LoadBaseRaces()
 
         _racialRace[race] = racialRace ? racialRace : baseRace;
     } while (result->NextRow());
+
+    for (auto const& raceEntry : sChrRacesStore)
+        if (raceEntry && raceEntry->RaceID > 32 && !(raceEntry->Flags & CHRRACES_FLAGS_NOT_PLAYABLE)
+            && !_baseRace[raceEntry->RaceID])
+            LOG_ERROR("sql.sql", "coa_custom_race: playable race {} is above 32 and has no base race; quests, items "
+                "and skills restricted by race will refuse it.", raceEntry->RaceID);
 }
 
 void RaceMgr::LoadRacialSkillLines()
@@ -139,16 +148,32 @@ void RaceMgr::LoadRacialSkillLines()
     } while (result->NextRow());
 }
 
+uint32 RaceMgr::RaceBit(uint8 race)
+{
+    return race && race <= 32 ? uint32(1) << (race - 1) : 0;
+}
+
+bool RaceMgr::IsPlayableRace(uint8 race)
+{
+    return _playableTeam[race] != 0;
+}
+
+bool RaceMgr::IsAllianceRace(uint8 race)
+{
+    return _playableTeam[race] == ALLIANCE_ALLIANCE + 1;
+}
+
+bool RaceMgr::IsHordeRace(uint8 race)
+{
+    return _playableTeam[race] == ALLIANCE_HORDE + 1;
+}
+
 uint32 RaceMgr::GetRuleRaceMask(uint8 race)
 {
-    if (!race || race >= _baseRace.size())
+    if (!race)
         return 0;
 
-    uint32 mask = uint32(1) << (race - 1);
-    if (uint8 baseRace = _baseRace[race])
-        mask |= uint32(1) << (baseRace - 1);
-
-    return mask;
+    return RaceBit(race) | RaceBit(_baseRace[race]);
 }
 
 bool RaceMgr::IsCustomRace(uint8 race)
@@ -161,5 +186,5 @@ uint32 RaceMgr::GetSkillRaceMask(uint8 race, uint32 skillId)
     if (!IsCustomRace(race) || !_racialSkillLines.contains(skillId))
         return GetRuleRaceMask(race);
 
-    return (uint32(1) << (race - 1)) | (uint32(1) << (_racialRace[race] - 1));
+    return RaceBit(race) | RaceBit(_racialRace[race]);
 }
