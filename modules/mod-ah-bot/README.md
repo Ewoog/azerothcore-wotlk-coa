@@ -30,7 +30,7 @@ This copy is vendored from azerothcore/mod-ah-bot (commit c11d831) with these ch
   vendor-price buy ceiling (`CoaBots.Economy.AuctionBuyMaxVendorMultiple`) and epics stay above it.
 - `AuctionHouseBot.CoA.TradeGoodsFirst` fills the trade goods quotas before other items and lists trade goods
   it has not listed yet first, so the whole range stays in stock. The pending world SQL
-  `rev_20261201_06_auction_house_seller_stock.sql` sets 500 listings per house, 72% of them trade goods.
+  `rev_20261201_06_auction_house_seller_stock.sql` sets 2000 listings per house, 72% of them trade goods.
 - `AuctionHouseBot.CoA.Flip.*` lets the seller buy out other characters' listings of items it stocks when the
   buyout per unit is under `BuyPercent` of its own lowest price, and list them again at its price.
 - `AuctionHouseBot.CoA.PriceQuery` answers the AltBots tooltip: the addon whispers itself
