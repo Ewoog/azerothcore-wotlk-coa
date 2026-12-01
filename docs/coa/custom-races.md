@@ -29,6 +29,13 @@ stay Alliance.
 
 Helms show on every race again: the pack ships helm models for its playable races.
 
+Murloc (races 30 and 31) has no dressable player body. `coa_custom_race_display` gives it a creature look in game,
+chosen by hair style * 32 + skin colour, then by skin colour (`RaceMgr::GetCustomDisplay`), and the character screen
+lists only its weapons. The looks come from the pack core's `custom_race_display`.
+
+Classic classes (1 to 9 and 11) have no CoA starting kit. On a CoA realm they learn the level-1 spells of the pack's
+vanilla class book (trainer 900100) on their first login, and the Book of Ascension creatures teach the rest of it.
+
 Companion bots need `CoACustomRaces.Enable = 1` and `CoACustomRaces.BotsEnable = 1` in `mod_coa_playerbots.conf`.
 
 ## DBCs
@@ -52,3 +59,10 @@ effective DBCs (extracted from the current archives) and the pack archives' DBCs
 
 `merge-report.json` lists each table's policy, detected string fields and row counts. The client output goes into
 one archive that loads after every pack archive.
+
+## Pack art outside the merged tables
+
+The pack's `patch-T.MPQ` and `patch-ZG.MPQ` stay out of the client, but some of their files exist nowhere else:
+the original custom races' create-screen icons (`Interface\Icons\CoA_Race_*`), the Murloc player skins and
+textures, Fel Orc, Skeleton and Naga player models, and the Undead Gnome textures. Those files, and only those, go
+into `patch-ZZZZZZZX.MPQ`, which shares no file with any other archive.
