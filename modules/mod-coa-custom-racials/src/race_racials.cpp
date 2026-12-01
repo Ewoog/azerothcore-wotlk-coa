@@ -1084,15 +1084,6 @@ class spell_race_visage : public SpellScript
         if (!player)
             return;
 
-        // Retail adapter: with a saved Dragon/Visage look pair the client swaps the model, no morph needed.
-        bool const toggled = player->ToggleRetailForm();
-        LOG_INFO("coa", "Visage: {} toggled the retail form: {}", player->GetName(), toggled);
-        if (toggled)
-        {
-            player->RemoveAurasDueToSpell(SPELL_VISAGE_FORM);
-            return;
-        }
-
         if (player->HasAura(SPELL_VISAGE_FORM))
             player->RemoveAurasDueToSpell(SPELL_VISAGE_FORM);
         else
@@ -1113,7 +1104,7 @@ class spell_race_two_forms : public SpellScript
     void HandleDummy(SpellEffIndex /*effIndex*/)
     {
         if (Player* player = GetCaster()->ToPlayer())
-            LOG_INFO("coa", "Two Forms: {} toggled the retail form: {}", player->GetName(), player->ToggleRetailForm());
+            LOG_INFO("coa", "Two Forms: {} has no retail form to toggle on this core", player->GetName());
     }
 
     void Register() override
