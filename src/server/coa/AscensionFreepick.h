@@ -23,9 +23,14 @@ struct UploadResult
     std::uint32_t Rank = 0;
 };
 
+inline constexpr std::array<std::uint32_t, 17> MYSTIC_ALTAR_ITEMS = {
+    406, 203954, 203955, 503515, 1903513, 2903513, 8210192, 8210195, 8210196,
+    8210197, 8210198, 8210199, 8210200, 8210201, 8210202, 8210203, 8210250 };
+
 Realm ReadRealm();
 bool RealmIsClassless();
 bool RealmOffersMysticAltars();
+bool MysticAltarItemAvailable(std::uint32_t itemId);
 bool IsFreepickHero(Player const* player);
 bool HasFreepickBuild(Player const* player);
 std::vector<AscensionCoATalentState::KnownEntry> KnownEntries(Player const* player);

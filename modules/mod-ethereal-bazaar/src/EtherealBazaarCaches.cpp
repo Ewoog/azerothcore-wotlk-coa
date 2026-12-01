@@ -16,6 +16,7 @@
 
 #include "EtherealBazaar.h"
 
+#include "AscensionFreepick.h"
 #include "Chat.h"
 #include "DatabaseEnv.h"
 #include "Field.h"
@@ -51,7 +52,7 @@ namespace
         do
         {
             uint32 const item = result->Fetch()[0].Get<uint32>();
-            if (sObjectMgr->GetItemTemplate(item))
+            if (sObjectMgr->GetItemTemplate(item) && AscensionFreepick::MysticAltarItemAvailable(item))
                 g_waresPool.push_back(item);
         } while (result->NextRow());
 
@@ -83,6 +84,8 @@ namespace
                 ++skipped;
                 continue;
             }
+            if (!AscensionFreepick::MysticAltarItemAvailable(reward))
+                continue;
             g_cachePools[cache].push_back(reward);
         } while (result->NextRow());
 
