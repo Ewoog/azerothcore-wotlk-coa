@@ -26,6 +26,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "CoaAuctionItems.h"
 #include "ObjectMgr.h"
 
 class AHBConfig
@@ -209,6 +210,11 @@ public:
     bool   CoaTradeGoodsUseBuyPrice;
     uint32 CoaRecipesPerProfession;
     uint32 CoaRecipeListingMinutes;
+    bool   CoaTradeGoodsFirst;
+    bool   CoaFlipEnabled;
+    uint32 CoaFlipBuyPercent;
+    uint32 CoaFlipPerCycle;
+    bool   CoaPriceQuery;
 
     bool   No_Bind;
     bool   Bind_When_Picked_Up;
@@ -375,6 +381,11 @@ public:
 
     void   UpdateItemStats   (uint32 id, uint32 stackSize, uint64 buyout);
     uint64 GetItemPrice      (uint32 id);
+
+    uint64 ListingBasePrice  (ItemTemplate const* prototype);
+    CoaAuctionItems::PriceRange ListingRange(ItemTemplate const* prototype);
+    uint64 FlipCeiling       (ItemTemplate const* prototype);
+    bool   Stocks            (uint32 itemId) const;
 };
 
 //

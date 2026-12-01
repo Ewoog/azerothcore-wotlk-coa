@@ -28,6 +28,14 @@ This copy is vendored from azerothcore/mod-ah-bot (commit c11d831) with these ch
 - The module's tables come from `data/sql/updates/pending_db_world/rev_20261122_02_auction_house_seller.sql`
   instead of the module folder. Blue and epic prices are tuned so greens and blues stay under the bots' 20x
   vendor-price buy ceiling (`CoaBots.Economy.AuctionBuyMaxVendorMultiple`) and epics stay above it.
+- `AuctionHouseBot.CoA.TradeGoodsFirst` fills the trade goods quotas before other items and lists trade goods
+  it has not listed yet first, so the whole range stays in stock. The pending world SQL
+  `rev_20261201_06_auction_house_seller_stock.sql` sets 500 listings per house, 72% of them trade goods.
+- `AuctionHouseBot.CoA.Flip.*` lets the seller buy out other characters' listings of items it stocks when the
+  buyout per unit is under `BuyPercent` of its own lowest price, and list them again at its price.
+- `AuctionHouseBot.CoA.PriceQuery` answers the AltBots tooltip: the addon whispers itself
+  `COAAH<TAB>PRICE:<entry>` and gets `PRICE:<entry>:<low>:<high>:<buyBelow>:<lowestListed>:<auctions>:<units>`
+  back, all prices in copper per unit.
 - The seller runs seller-only: keep `AuctionHouseBot.EnableBuyer = 0`, because the buyer creates gold and buys
   the playerbots' listings.
 

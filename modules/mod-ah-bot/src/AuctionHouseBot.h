@@ -23,11 +23,16 @@
 #include "Common.h"
 #include "ObjectGuid.h"
 #include "AuctionHouseMgr.h"
+#include "DatabaseEnvFwd.h"
+
+#include <unordered_map>
 
 #include "AuctionHouseBotCommon.h"
 #include "AuctionHouseBotConfig.h"
 
 struct AuctionEntry;
+struct ItemTemplate;
+class  Item;
 class  Player;
 class  WorldSession;
 
@@ -54,6 +59,8 @@ private:
     void Buy (Player *AHBplayer, AHBConfig *config, WorldSession *session);
     void SellRecipes(Player* AHBplayer, AHBConfig* config, AuctionHouseEntry const* ahEntry, AuctionHouseObject* auctionHouse);
     bool PostAuction(Player* AHBplayer, AHBConfig* config, AuctionHouseEntry const* ahEntry, AuctionHouseObject* auctionHouse, uint32 itemID, uint32 durationSeconds = 0);
+    void ListItem(Player* AHBplayer, AHBConfig* config, AuctionHouseEntry const* ahEntry, AuctionHouseObject* auctionHouse, Item* item, ItemTemplate const* prototype, uint32 durationSeconds, CharacterDatabaseTransaction trans);
+    void Flip(Player* AHBplayer, AHBConfig* config, AuctionHouseEntry const* ahEntry, AuctionHouseObject* auctionHouse);
 
     //
     // Utilities
@@ -64,7 +71,9 @@ private:
     uint32 getNofAuctions(AHBConfig* config, AuctionHouseObject* auctionHouse, ObjectGuid guid);
     uint32 getStackCount(AHBConfig* config, uint32 max);
     uint32 getElapsedTime(uint32 timeClass);
-    uint32 getElement(std::set<uint32> set, int index, uint32 botId, uint32 maxDup, AuctionHouseObject* auctionHouse);
+    uint32 getElement(std::set<uint32> const& set, int index, uint32 botId, uint32 maxDup, AuctionHouseObject* auctionHouse);
+    uint32 pickTradeGood(std::set<uint32> const& bin, std::unordered_map<uint32, uint32> const& listed, uint32 maxDup);
+    std::unordered_map<uint32, uint32> countBotListings(AuctionHouseObject* auctionHouse);
 
 public:
     AuctionHouseBot(uint32 account, uint32 id);

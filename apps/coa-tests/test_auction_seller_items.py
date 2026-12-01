@@ -12,6 +12,7 @@ MAIN = r"""
 #include "CoaAuctionItems.h"
 #include "AscensionItemScalingPolicy.h"
 #include <cstdio>
+#include <string>
 
 using CoaAuctionItems::Candidate;
 using CoaAuctionItems::Sellable;
@@ -55,8 +56,47 @@ static_assert(!Sellable(With(With(Stock(700000), &Candidate::craftedByProfession
 static_assert(!Sellable(Without(Stock(2589), &Candidate::hasClientRow)));
 static_assert(!Sellable(Without(With(Stock(700000), &Candidate::craftedByProfession), &Candidate::hasClientRow)));
 
+using CoaAuctionItems::ListingRange;
+using CoaAuctionItems::FlipCeiling;
+using CoaAuctionItems::Underpriced;
+
+static_assert(ListingRange(1000, 150, 250).low == 1500);
+static_assert(ListingRange(1000, 150, 250).high == 2500);
+static_assert(ListingRange(1000, 250, 150).low == 1500);
+static_assert(ListingRange(0, 150, 250).high == 0);
+static_assert(FlipCeiling(ListingRange(1000, 800, 1400), 75) == 6000);
+static_assert(FlipCeiling({}, 75) == 0);
+
+static_assert(Underpriced(5999, 1, 6000));
+static_assert(!Underpriced(6000, 1, 6000));
+static_assert(Underpriced(59990, 10, 6000));
+static_assert(!Underpriced(60000, 10, 6000));
+static_assert(!Underpriced(0, 1, 6000));
+static_assert(!Underpriced(1, 1, 0));
+static_assert(!Underpriced(1, 0, 6000));
+
+constexpr CoaAuctionItems::MarketSnapshot Listed()
+{
+    CoaAuctionItems::MarketSnapshot market;
+    CoaAuctionItems::AddListing(market, 2000, 20);
+    CoaAuctionItems::AddListing(market, 0, 5);
+    CoaAuctionItems::AddListing(market, 450, 5);
+    return market;
+}
+
+static_assert(Listed().lowestUnitBuyout == 90);
+static_assert(Listed().auctions == 3);
+static_assert(Listed().units == 30);
+
 int main()
 {
+    std::string reply = CoaAuctionItems::PriceReply(2589, ListingRange(1000, 150, 250), 1125, Listed());
+    if (reply != "PRICE:2589:1500:2500:1125:90:3:30")
+    {
+        std::puts(reply.c_str());
+        return 1;
+    }
+
     std::puts("ok");
     return 0;
 }

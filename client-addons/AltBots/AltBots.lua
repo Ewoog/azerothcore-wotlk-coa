@@ -15,7 +15,9 @@
 -- quest, a filter, and Share quests (SHAREQUESTS) and Sync quests (SYNCQUESTS) for your own alts.
 -- Party tab: inspect, role, spec, gear preferences, professions, equipped gear
 -- and bags of grouped bots (COABOT GETGEAR/GETBAGS/EQUIP/UNEQUIP/GETPROFS/SETPROF).
--- It only sends .botcmd chat commands, COABOT addon messages to yourself
+-- Item tooltips: the auction house seller's price range, the cheapest listing and the price
+-- the goblin buys listings out under (COAAH PRICE).
+-- It only sends .botcmd chat commands, COABOT and COAAH addon messages to yourself
 -- and a normal group invite. No combat automation runs in the client.
 
 AltBotsDB = AltBotsDB or {}
@@ -4323,6 +4325,82 @@ local function OnSystemMessage(text)
     end
 end
 
+-- Auction house price lines on item tooltips. The goblin seller answers COAAH PRICE:<entry>
+-- with its own listing range, the price it buys a listing out under and the cheapest
+-- current listing, all copper per unit.
+local AH = { prefix = "COAAH", cache = {}, asked = {}, ttl = 120, retry = 10 }
+
+function AH.Entry(tooltip)
+    local _, link = tooltip:GetItem()
+    return link and tonumber(link:match("item:(%d+)"))
+end
+
+function AH.Money(copper)
+    if GetCoinTextureString then return GetCoinTextureString(copper) end
+    local g, s, c = floor(copper / 10000), floor(copper / 100) % 100, copper % 100
+    if g > 0 then return g .. "g " .. s .. "s " .. c .. "c" end
+    if s > 0 then return s .. "s " .. c .. "c" end
+    return c .. "c"
+end
+
+function AH.AddLines(tooltip, entry)
+    local p = AH.cache[entry]
+    if not p or tooltip.altBotsPriceEntry == entry then return end
+    tooltip.altBotsPriceEntry = entry
+    if p.low == 0 and p.lowest == 0 then
+        tooltip:AddLine("Auction house: no price (not sold there)", 0.6, 0.6, 0.6)
+        return
+    end
+    if p.low > 0 then
+        tooltip:AddDoubleLine("AH sells for (each)", AH.Money(p.low) .. " - " .. AH.Money(p.high), 1, 0.82, 0, 1, 1, 1)
+    end
+    if p.lowest > 0 then
+        tooltip:AddDoubleLine("Cheapest listed now", AH.Money(p.lowest) .. " (" .. p.auctions .. " up)", 1, 0.82, 0, 1, 1, 1)
+    elseif p.low > 0 then
+        tooltip:AddDoubleLine("Cheapest listed now", "none", 1, 0.82, 0, 0.6, 0.6, 0.6)
+    end
+    if p.buyBelow > 0 then
+        tooltip:AddDoubleLine("Goblin buys under", AH.Money(p.buyBelow), 1, 0.82, 0, 1, 0.5, 0.3)
+    end
+end
+
+function AH.OnTooltipItem(tooltip)
+    local entry = AH.Entry(tooltip)
+    if not entry then return end
+    local p = AH.cache[entry]
+    if p and GetTime() - p.at < AH.ttl then
+        AH.AddLines(tooltip, entry)
+        return
+    end
+    local asked = AH.asked[entry]
+    if not asked or GetTime() - asked > AH.retry then
+        AH.asked[entry] = GetTime()
+        SendAddonMessage(AH.prefix, "PRICE:" .. entry, "WHISPER", UnitName("player"))
+    end
+    if p then AH.AddLines(tooltip, entry) end
+end
+
+function AH.OnReply(body)
+    local entry, low, high, buyBelow, lowest, auctions = body:match("^PRICE:(%d+):(%d+):(%d+):(%d+):(%d+):(%d+)")
+    entry = tonumber(entry)
+    if not entry then return end
+    AH.asked[entry] = nil
+    AH.cache[entry] = { at = GetTime(), low = tonumber(low), high = tonumber(high), buyBelow = tonumber(buyBelow),
+        lowest = tonumber(lowest), auctions = tonumber(auctions) }
+    for _, tooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
+        if tooltip and tooltip:IsShown() and AH.Entry(tooltip) == entry then
+            tooltip.altBotsPriceEntry = nil
+            AH.AddLines(tooltip, entry)
+            tooltip:Show()
+        end
+    end
+end
+
+for _, tooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
+    tooltip:HookScript("OnTooltipSetItem", AH.OnTooltipItem)
+    tooltip:HookScript("OnTooltipCleared", function(self) self.altBotsPriceEntry = nil end)
+end
+
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("PLAYER_LEVEL_UP")
@@ -4349,6 +4427,8 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
         OnSystemMessage(arg1)
     elseif event == "CHAT_MSG_ADDON" and arg1 == PREFIX then
         HandleIncoming(arg2)
+    elseif event == "CHAT_MSG_ADDON" and arg1 == AH.prefix then
+        AH.OnReply(arg2)
     elseif event == "CHAT_MSG_WHISPER" and arg1 and string.sub(arg1, 1, 7) == "COABOT\t" then
         HandleIncoming(string.sub(arg1, 8))
     elseif event == "PARTY_MEMBERS_CHANGED" or event == "RAID_ROSTER_UPDATE" then

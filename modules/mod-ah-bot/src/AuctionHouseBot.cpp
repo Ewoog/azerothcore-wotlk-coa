@@ -30,8 +30,12 @@
 #include "AuctionHouseBotCommon.h"
 #include "AuctionHouseSearcher.h"
 
+#include <algorithm>
+#include <array>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
+#include <vector>
 
 using namespace std;
 
@@ -54,9 +58,9 @@ AuctionHouseBot::~AuctionHouseBot()
     // Nothing
 }
 
-uint32 AuctionHouseBot::getElement(std::set<uint32> set, int index, uint32 botId, uint32 maxDup, AuctionHouseObject* auctionHouse)
+uint32 AuctionHouseBot::getElement(std::set<uint32> const& set, int index, uint32 botId, uint32 maxDup, AuctionHouseObject* auctionHouse)
 {
-    std::set<uint32>::iterator it = set.begin();
+    std::set<uint32>::const_iterator it = set.begin();
     std::advance(it, index);
 
     if (maxDup > 0)
@@ -565,6 +569,12 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
 
     SellRecipes(AHBplayer, config, ahEntry, auctionHouse);
 
+    //
+    // Buy out underpriced player listings and list them again at the bot's price
+    //
+
+    Flip(AHBplayer, config, ahEntry, auctionHouse);
+
     bool aboveMin = false;
     bool aboveMax = false;
     uint32 nbOfAuctions = getNofAuctions(config, auctionHouse, AHBplayer->GetGUID());
@@ -605,37 +615,45 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
     // Retrieve the configuration for this run
     //
 
-    uint32 maxGreyTG   = config->GetMaximum(AHB_GREY_TG);
-    uint32 maxWhiteTG  = config->GetMaximum(AHB_WHITE_TG);
-    uint32 maxGreenTG  = config->GetMaximum(AHB_GREEN_TG);
-    uint32 maxBlueTG   = config->GetMaximum(AHB_BLUE_TG);
-    uint32 maxPurpleTG = config->GetMaximum(AHB_PURPLE_TG);
-    uint32 maxOrangeTG = config->GetMaximum(AHB_ORANGE_TG);
-    uint32 maxYellowTG = config->GetMaximum(AHB_YELLOW_TG);
+    std::array<std::set<uint32> const*, AHB_ITEM_TYPE_OFFSET * 2> const bins =
+    {
+        &config->GreyTradeGoodsBin, &config->WhiteTradeGoodsBin, &config->GreenTradeGoodsBin, &config->BlueTradeGoodsBin,
+        &config->PurpleTradeGoodsBin, &config->OrangeTradeGoodsBin, &config->YellowTradeGoodsBin,
+        &config->GreyItemsBin, &config->WhiteItemsBin, &config->GreenItemsBin, &config->BlueItemsBin,
+        &config->PurpleItemsBin, &config->OrangeItemsBin, &config->YellowItemsBin
+    };
 
-    uint32 maxGreyI    = config->GetMaximum(AHB_GREY_I);
-    uint32 maxWhiteI   = config->GetMaximum(AHB_WHITE_I);
-    uint32 maxGreenI   = config->GetMaximum(AHB_GREEN_I);
-    uint32 maxBlueI    = config->GetMaximum(AHB_BLUE_I);
-    uint32 maxPurpleI  = config->GetMaximum(AHB_PURPLE_I);
-    uint32 maxOrangeI  = config->GetMaximum(AHB_ORANGE_I);
-    uint32 maxYellowI  = config->GetMaximum(AHB_YELLOW_I);
+    std::array<uint32, AHB_ITEM_TYPE_OFFSET * 2> maximum = {};
+    std::array<uint32, AHB_ITEM_TYPE_OFFSET * 2> current = {};
 
-    uint32 currentGreyTG    = config->GetItemCounts(AHB_GREY_TG);
-    uint32 currentWhiteTG   = config->GetItemCounts(AHB_WHITE_TG);
-    uint32 currentGreenTG   = config->GetItemCounts(AHB_GREEN_TG);
-    uint32 currentBlueTG    = config->GetItemCounts(AHB_BLUE_TG);
-    uint32 currentPurpleTG  = config->GetItemCounts(AHB_PURPLE_TG);
-    uint32 currentOrangeTG  = config->GetItemCounts(AHB_ORANGE_TG);
-    uint32 currentYellowTG  = config->GetItemCounts(AHB_YELLOW_TG);
+    for (uint32 type = 0; type < bins.size(); ++type)
+    {
+        maximum[type] = config->GetMaximum(type);
+        current[type] = config->GetItemCounts(type);
+    }
 
-    uint32 currentGreyItems     = config->GetItemCounts(AHB_GREY_I);
-    uint32 currentWhiteItems    = config->GetItemCounts(AHB_WHITE_I);
-    uint32 currentGreenItems    = config->GetItemCounts(AHB_GREEN_I);
-    uint32 currentBlueItems     = config->GetItemCounts(AHB_BLUE_I);
-    uint32 currentPurpleItems   = config->GetItemCounts(AHB_PURPLE_I);
-    uint32 currentOrangeItems   = config->GetItemCounts(AHB_ORANGE_I);
-    uint32 currentYellowItems   = config->GetItemCounts(AHB_YELLOW_I);
+    //
+    // Trade goods first (every trade good quality before any other item) when configured,
+    // otherwise the original rarity order, an item category before the trade goods of its quality
+    //
+
+    std::array<uint32, AHB_ITEM_TYPE_OFFSET * 2> order = {};
+
+    for (uint32 quality = 0; quality < AHB_ITEM_TYPE_OFFSET; ++quality)
+    {
+        if (config->CoaTradeGoodsFirst)
+        {
+            order[quality]                        = quality;
+            order[quality + AHB_ITEM_TYPE_OFFSET] = quality + AHB_ITEM_TYPE_OFFSET;
+        }
+        else
+        {
+            order[quality * 2]     = quality + AHB_ITEM_TYPE_OFFSET;
+            order[quality * 2 + 1] = quality;
+        }
+    }
+
+    std::unordered_map<uint32, uint32> listedByBot = countBotListings(auctionHouse);
 
     //
     // Loop variables
@@ -655,109 +673,37 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
         uint32 loopbreaker = 0;
 
         //
-        // Select, in rarity order, a new random item
+        // Select a new random item from the first category below its quota
         //
 
         while (itemID == 0 && loopbreaker <= AUCTION_HOUSE_BOT_LOOP_BREAKER)
         {
             loopbreaker++;
 
-            // Poor
-
-            if ((config->GreyItemsBin.size() > 0) && (currentGreyItems < maxGreyI))
+            for (uint32 type : order)
             {
-                itemTypeSelectedToSell = AHB_GREY_I;
-                itemID = getElement(config->GreyItemsBin, urand(0, config->GreyItemsBin.size() - 1), _id, config->DuplicatesCount, auctionHouse);
-            }
+                std::set<uint32> const& bin = *bins[type];
 
-            if (itemID == 0 && (config->GreyTradeGoodsBin.size() > 0) && (currentGreyTG < maxGreyTG))
-            {
-                itemTypeSelectedToSell = AHB_GREY_TG;
-                itemID = getElement(config->GreyTradeGoodsBin, urand(0, config->GreyTradeGoodsBin.size() - 1), _id, config->DuplicatesCount, auctionHouse);
-            }
+                if (bin.empty() || current[type] >= maximum[type])
+                {
+                    continue;
+                }
 
-            // Normal
+                itemTypeSelectedToSell = type;
 
-            if (itemID == 0 && (config->WhiteItemsBin.size() > 0) && (currentWhiteItems < maxWhiteI))
-            {
-                itemTypeSelectedToSell = AHB_WHITE_I;
-                itemID = getElement(config->WhiteItemsBin, urand(0, config->WhiteItemsBin.size() - 1), _id, config->DuplicatesCount, auctionHouse);
-            }
+                if (type < AHB_ITEM_TYPE_OFFSET)
+                {
+                    itemID = pickTradeGood(bin, listedByBot, config->DuplicatesCount);
+                }
+                else
+                {
+                    itemID = getElement(bin, urand(0, bin.size() - 1), _id, config->DuplicatesCount, auctionHouse);
+                }
 
-            if (itemID == 0 && (config->WhiteTradeGoodsBin.size() > 0) && (currentWhiteTG < maxWhiteTG))
-            {
-                itemTypeSelectedToSell = AHB_WHITE_TG;
-                itemID = getElement(config->WhiteTradeGoodsBin, urand(0, config->WhiteTradeGoodsBin.size() - 1), _id, config->DuplicatesCount, auctionHouse);
-            }
-
-            // Uncommon
-
-            if (itemID == 0 && (config->GreenItemsBin.size() > 0) && (currentGreenItems < maxGreenI))
-            {
-                itemTypeSelectedToSell = AHB_GREEN_I;
-                itemID = getElement(config->GreenItemsBin, urand(0, config->GreenItemsBin.size() - 1), _id, config->DuplicatesCount, auctionHouse);
-            }
-
-            if (itemID == 0 && (config->GreenTradeGoodsBin.size() > 0) && (currentGreenTG < maxGreenTG))
-            {
-                itemTypeSelectedToSell = AHB_GREEN_TG;
-                itemID = getElement(config->GreenTradeGoodsBin, urand(0, config->GreenTradeGoodsBin.size() - 1), _id, config->DuplicatesCount, auctionHouse);
-            }
-
-            // Rare
-
-            if (itemID == 0 && (config->BlueItemsBin.size() > 0) && (currentBlueItems < maxBlueI))
-            {
-                itemTypeSelectedToSell = AHB_BLUE_I;
-                itemID = getElement(config->BlueItemsBin, urand(0, config->BlueItemsBin.size() - 1), _id, config->DuplicatesCount, auctionHouse);
-            }
-
-            if (itemID == 0 && (config->BlueTradeGoodsBin.size() > 0) && (currentBlueTG < maxBlueTG))
-            {
-                itemTypeSelectedToSell = AHB_BLUE_TG;
-                itemID = getElement(config->BlueTradeGoodsBin, urand(0, config->BlueTradeGoodsBin.size() - 1), _id, config->DuplicatesCount, auctionHouse);
-            }
-
-            // Epic
-
-            if (itemID == 0 && (config->PurpleItemsBin.size() > 0) && (currentPurpleItems < maxPurpleI))
-            {
-                itemTypeSelectedToSell = AHB_PURPLE_I;
-                itemID = getElement(config->PurpleItemsBin, urand(0, config->PurpleItemsBin.size() - 1), _id, config->DuplicatesCount, auctionHouse);
-            }
-
-            if (itemID == 0 && (config->PurpleTradeGoodsBin.size() > 0) && (currentPurpleTG < maxPurpleTG))
-            {
-                itemTypeSelectedToSell = AHB_PURPLE_TG;
-                itemID = getElement(config->PurpleTradeGoodsBin, urand(0, config->PurpleTradeGoodsBin.size() - 1), _id, config->DuplicatesCount, auctionHouse);
-            }
-
-            // Legendary
-
-            if (itemID == 0 && (config->OrangeItemsBin.size() > 0) && (currentOrangeItems < maxOrangeI))
-            {
-                itemTypeSelectedToSell = AHB_ORANGE_I;
-                itemID = getElement(config->OrangeItemsBin, urand(0, config->OrangeItemsBin.size() - 1), _id, config->DuplicatesCount, auctionHouse);
-            }
-
-            if (itemID == 0 && (config->OrangeTradeGoodsBin.size() > 0) && (currentOrangeTG < maxOrangeTG))
-            {
-                itemTypeSelectedToSell = AHB_ORANGE_TG;
-                itemID = getElement(config->OrangeTradeGoodsBin, urand(0, config->OrangeTradeGoodsBin.size() - 1), _id, config->DuplicatesCount, auctionHouse);
-            }
-
-            // Artifact
-
-            if (itemID == 0 && (config->YellowItemsBin.size() > 0) && (currentYellowItems < maxYellowI))
-            {
-                itemTypeSelectedToSell = AHB_YELLOW_I;
-                itemID = getElement(config->YellowItemsBin, urand(0, config->YellowItemsBin.size() - 1), _id, config->DuplicatesCount, auctionHouse);
-            }
-
-            if (itemID == 0 && (config->YellowTradeGoodsBin.size() > 0) && (currentYellowTG < maxYellowTG))
-            {
-                itemTypeSelectedToSell = AHB_YELLOW_TG;
-                itemID = getElement(config->YellowTradeGoodsBin, urand(0, config->YellowTradeGoodsBin.size() - 1), _id, config->DuplicatesCount, auctionHouse);
+                if (itemID != 0)
+                {
+                    break;
+                }
             }
 
             if (itemID == 0)
@@ -785,74 +731,8 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
             continue;
         }
 
-        //
-        // Increments the number of items presents in the auction
-        //
-
-        // todo: reread config for actual values, maybe an array to not rely on local count that could potentially be mismatched from config.
-        // config is updated from callback received after auctionHouseObject->AddAuction(auctionEntry);
-        // or maybe reparse the server actual value each update cycle, would need profiling.
-        switch (itemTypeSelectedToSell)
-        {
-        case AHB_GREY_I:
-            ++currentGreyItems;
-            break;
-
-        case AHB_WHITE_I:
-            ++currentWhiteItems;
-            break;
-
-        case AHB_GREEN_I:
-            ++currentGreenItems;
-            break;
-
-        case AHB_BLUE_I:
-            ++currentBlueItems;
-            break;
-
-        case AHB_PURPLE_I:
-            ++currentPurpleItems;
-            break;
-
-        case AHB_ORANGE_I:
-            ++currentOrangeItems;
-            break;
-
-        case AHB_YELLOW_I:
-            ++currentYellowItems;
-            break;
-
-        case AHB_GREY_TG:
-            ++currentGreyTG;
-            break;
-
-        case AHB_WHITE_TG:
-            ++currentWhiteTG;
-            break;
-
-        case AHB_GREEN_TG:
-            ++currentGreenTG;
-            break;
-
-        case AHB_BLUE_TG:
-            ++currentBlueTG;
-            break;
-
-        case AHB_PURPLE_TG:
-            ++currentPurpleTG;
-            break;
-
-        case AHB_ORANGE_TG:
-            ++currentOrangeTG;
-            break;
-
-        case AHB_YELLOW_TG:
-            ++currentYellowTG;
-            break;
-
-        default:
-            break;
-        }
+        ++current[itemTypeSelectedToSell];
+        ++listedByBot[itemID];
 
         nbSold++;
     }
@@ -885,6 +765,16 @@ bool AuctionHouseBot::PostAuction(Player* AHBplayer, AHBConfig* config, AuctionH
         return false;
     }
 
+    if (prototype->Quality > AHB_MAX_QUALITY)
+    {
+        if (config->DebugOutSeller)
+        {
+            LOG_ERROR("module", "AHBot [{}]: Quality {} TOO HIGH for item {}", _id, prototype->Quality, itemID);
+        }
+
+        return false;
+    }
+
     Item* item = Item::CreateItem(itemID, 1, AHBplayer);
 
     if (item == NULL)
@@ -910,58 +800,11 @@ bool AuctionHouseBot::PostAuction(Player* AHBplayer, AHBConfig* config, AuctionH
         item->SetItemRandomProperties(randomPropertyId);
     }
 
-    if (prototype->Quality > AHB_MAX_QUALITY)
-    {
-        if (config->DebugOutSeller)
-        {
-            LOG_ERROR("module", "AHBot [{}]: Quality {} TOO HIGH for item {}", _id, prototype->Quality, itemID);
-        }
-
-        item->RemoveFromUpdateQueueOf(AHBplayer);
-        return false;
-    }
-
-    //
-    // Determine the price
-    //
-
-    uint64 buyoutPrice = 0;
-    uint64 bidPrice = 0;
-    uint32 stackCount = 1;
-
-    if (config->SellAtMarketPrice)
-    {
-        buyoutPrice = config->GetItemPrice(itemID);
-    }
-
-    if (buyoutPrice == 0)
-    {
-        if (config->UseBuyPriceForSeller ||
-            (config->CoaTradeGoodsUseBuyPrice && prototype->Class == ITEM_CLASS_TRADE_GOODS && prototype->BuyPrice))
-        {
-            buyoutPrice = prototype->BuyPrice;
-        }
-        else
-        {
-            buyoutPrice = prototype->SellPrice;
-        }
-    }
-
-    // Some recipes have no vendor sell price, only a buy price
-    if (buyoutPrice == 0)
-    {
-        buyoutPrice = prototype->BuyPrice;
-    }
-
-    buyoutPrice = buyoutPrice * urand(config->GetMinPrice(prototype->Quality), config->GetMaxPrice(prototype->Quality));
-    buyoutPrice = buyoutPrice / 100;
-
-    bidPrice    = buyoutPrice * urand(config->GetMinBidPrice(prototype->Quality), config->GetMaxBidPrice(prototype->Quality));
-    bidPrice    = bidPrice / 100;
-
     //
     // Determine the stack size
     //
+
+    uint32 stackCount = 1;
 
     if (config->GetMaxStack(prototype->Quality) > 1 && item->GetMaxStackCount() > 1)
     {
@@ -971,37 +814,58 @@ bool AuctionHouseBot::PostAuction(Player* AHBplayer, AHBConfig* config, AuctionH
     {
         stackCount = getStackCount(config, item->GetMaxStackCount());
     }
-    else
-    {
-        stackCount = 1;
-    }
 
     item->SetCount(stackCount);
 
+    auto trans = CharacterDatabase.BeginTransaction();
+
+    item->SaveToDB(trans);
+    item->RemoveFromUpdateQueueOf(AHBplayer);
+
+    ListItem(AHBplayer, config, ahEntry, auctionHouse, item, prototype, durationSeconds, trans);
+
+    CharacterDatabase.CommitTransaction(trans);
+
+    return true;
+}
+
+// =============================================================================
+// Put an item the bot owns on sale at its listing price
+// =============================================================================
+
+void AuctionHouseBot::ListItem(Player* AHBplayer, AHBConfig* config, AuctionHouseEntry const* ahEntry, AuctionHouseObject* auctionHouse, Item* item, ItemTemplate const* prototype, uint32 durationSeconds, CharacterDatabaseTransaction trans)
+{
+    uint32 stackCount = item->GetCount();
+
     //
-    // Determine the auction time
+    // Determine the price
+    //
+
+    uint64 buyoutPrice = config->ListingBasePrice(prototype);
+
+    buyoutPrice = buyoutPrice * urand(config->GetMinPrice(prototype->Quality), config->GetMaxPrice(prototype->Quality));
+    buyoutPrice = buyoutPrice / 100;
+
+    uint64 bidPrice = buyoutPrice * urand(config->GetMinBidPrice(prototype->Quality), config->GetMaxBidPrice(prototype->Quality));
+    bidPrice        = bidPrice / 100;
+
+    //
+    // Determine the auction time and the deposit
     //
 
     uint32 elapsingTime = durationSeconds ? durationSeconds : getElapsedTime(config->ElapsingTimeClass);
-
-    //
-    // Determine the deposit
-    //
-
-    uint32 deposit = sAuctionMgr->GetAuctionDeposit(ahEntry, elapsingTime, item, stackCount);
+    uint32 deposit      = sAuctionMgr->GetAuctionDeposit(ahEntry, elapsingTime, item, stackCount);
 
     //
     // Perform the auction
     //
-
-    auto trans = CharacterDatabase.BeginTransaction();
 
     AuctionEntry* auctionEntry      = new AuctionEntry();
     auctionEntry->Id                = sObjectMgr->GenerateAuctionID();
     auctionEntry->houseId           = AuctionHouseId(config->GetAHID());
     auctionEntry->item_guid         = item->GetGUID();
     auctionEntry->item_template     = item->GetEntry();
-    auctionEntry->itemCount         = item->GetCount();
+    auctionEntry->itemCount         = stackCount;
     auctionEntry->owner             = AHBplayer->GetGUID();
     auctionEntry->startbid          = bidPrice * stackCount;
     auctionEntry->buyout            = buyoutPrice * stackCount;
@@ -1010,20 +874,165 @@ bool AuctionHouseBot::PostAuction(Player* AHBplayer, AHBConfig* config, AuctionH
     auctionEntry->expire_time       = (time_t)elapsingTime + time(NULL);
     auctionEntry->auctionHouseEntry = ahEntry;
 
-    item->SaveToDB(trans);
-    item->RemoveFromUpdateQueueOf(AHBplayer);
     sAuctionMgr->AddAItem(item);
     auctionHouse->AddAuction(auctionEntry);
     auctionEntry->SaveToDB(trans);
 
-    CharacterDatabase.CommitTransaction(trans);
-
     if (config->TraceSeller)
     {
-        LOG_INFO("module", "AHBot [{}]: New stack ah={}, id={}, stack={}, bid={}, buyout={}", _id, config->GetAHID(), itemID, stackCount, auctionEntry->startbid, auctionEntry->buyout);
+        LOG_INFO("module", "AHBot [{}]: New stack ah={}, id={}, stack={}, bid={}, buyout={}", _id, config->GetAHID(), item->GetEntry(), stackCount, auctionEntry->startbid, auctionEntry->buyout);
+    }
+}
+
+// =============================================================================
+// Buy out underpriced listings of other characters and list them again at the bot's price
+// =============================================================================
+
+void AuctionHouseBot::Flip(Player* AHBplayer, AHBConfig* config, AuctionHouseEntry const* ahEntry, AuctionHouseObject* auctionHouse)
+{
+    if (!config->CoaFlipEnabled || config->CoaFlipPerCycle == 0)
+    {
+        return;
     }
 
-    return true;
+    //
+    // Collect the bargains, the cheapest compared to the bot's own price first
+    //
+
+    std::vector<std::pair<double, uint32>> bargains;
+
+    for (AuctionHouseObject::AuctionEntryMap::const_iterator itr = auctionHouse->GetAuctionsBegin(); itr != auctionHouse->GetAuctionsEnd(); ++itr)
+    {
+        AuctionEntry* auction = itr->second;
+
+        if (gBotsId.count(auction->owner.GetCounter()) || auction->bidder || auction->buyout == 0)
+        {
+            continue;
+        }
+
+        uint64 ceiling = config->FlipCeiling(sObjectMgr->GetItemTemplate(auction->item_template));
+
+        if (!CoaAuctionItems::Underpriced(auction->buyout, auction->itemCount, ceiling))
+        {
+            continue;
+        }
+
+        bargains.emplace_back(double(auction->buyout) / double(ceiling * auction->itemCount), auction->Id);
+    }
+
+    std::sort(bargains.begin(), bargains.end());
+
+    uint32 flipped = 0;
+
+    for (auto const& [ratio, auctionId] : bargains)
+    {
+        if (flipped >= config->CoaFlipPerCycle)
+        {
+            break;
+        }
+
+        AuctionEntry* auction = auctionHouse->GetAuction(auctionId);
+
+        if (!auction)
+        {
+            continue;
+        }
+
+        Item* item = sAuctionMgr->GetAItem(auction->item_guid);
+        ItemTemplate const* prototype = sObjectMgr->GetItemTemplate(auction->item_template);
+
+        if (!item || !prototype)
+        {
+            continue;
+        }
+
+        uint32 paid   = auction->buyout;
+        ObjectGuid seller = auction->owner;
+
+        auto trans = CharacterDatabase.BeginTransaction();
+
+        //
+        // Pay the seller as a regular buyout would, then take the item over instead of mailing it
+        //
+
+        auction->bidder = AHBplayer->GetGUID();
+        auction->bid    = auction->buyout;
+
+        sAuctionMgr->SendAuctionSuccessfulMail(auction, trans);
+        auction->DeleteFromDB(trans);
+        sAuctionMgr->RemoveAItem(auction->item_guid);
+        auctionHouse->RemoveAuction(auction);
+
+        item->SetOwnerGUID(AHBplayer->GetGUID());
+        item->FSetState(ITEM_CHANGED);
+        item->SaveToDB(trans);
+
+        ListItem(AHBplayer, config, ahEntry, auctionHouse, item, prototype, 0, trans);
+
+        CharacterDatabase.CommitTransaction(trans);
+
+        ++flipped;
+
+        LOG_INFO("module", "AHBot [{}]: bought underpriced item {} x{} from {} for {} copper in ah {} and listed it again",
+            _id, prototype->ItemId, item->GetCount(), seller.ToString(), paid, config->GetAHID());
+    }
+}
+
+// =============================================================================
+// How many auctions of each item the bot has on this auction house
+// =============================================================================
+
+std::unordered_map<uint32, uint32> AuctionHouseBot::countBotListings(AuctionHouseObject* auctionHouse)
+{
+    std::unordered_map<uint32, uint32> listed;
+
+    for (AuctionHouseObject::AuctionEntryMap::const_iterator itr = auctionHouse->GetAuctionsBegin(); itr != auctionHouse->GetAuctionsEnd(); ++itr)
+    {
+        if (itr->second->owner.GetCounter() == _id)
+        {
+            ++listed[itr->second->item_template];
+        }
+    }
+
+    return listed;
+}
+
+// =============================================================================
+// A trade good the bot has not listed yet, so every one of them stays in stock;
+// any one under the duplicate limit once all of them are listed
+// =============================================================================
+
+uint32 AuctionHouseBot::pickTradeGood(std::set<uint32> const& bin, std::unordered_map<uint32, uint32> const& listed, uint32 maxDup)
+{
+    std::vector<uint32> missing;
+    std::vector<uint32> allowed;
+
+    for (uint32 itemId : bin)
+    {
+        auto itr = listed.find(itemId);
+        uint32 count = itr == listed.end() ? 0 : itr->second;
+
+        if (count == 0)
+        {
+            missing.push_back(itemId);
+        }
+        else if (maxDup == 0 || count < maxDup)
+        {
+            allowed.push_back(itemId);
+        }
+    }
+
+    if (!missing.empty())
+    {
+        return missing[urand(0, missing.size() - 1)];
+    }
+
+    if (!allowed.empty())
+    {
+        return allowed[urand(0, allowed.size() - 1)];
+    }
+
+    return 0;
 }
 
 // =============================================================================

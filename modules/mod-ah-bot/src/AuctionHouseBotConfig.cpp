@@ -32,6 +32,9 @@
 #include "AuctionHouseBotCommon.h"
 #include "AuctionHouseBotConfig.h"
 
+#include <algorithm>
+#include <initializer_list>
+
 using namespace std;
 
 AHBConfig::AHBConfig()
@@ -378,6 +381,13 @@ AHBConfig::AHBConfig(uint32 ahid, AHBConfig* conf)
     CoaRecipeListingMinutes = conf->CoaRecipeListingMinutes;
     RecipeBins              = conf->RecipeBins;
     RecipeProfession        = conf->RecipeProfession;
+
+    CoaTradeGoodsUseBuyPrice = conf->CoaTradeGoodsUseBuyPrice;
+    CoaTradeGoodsFirst       = conf->CoaTradeGoodsFirst;
+    CoaFlipEnabled           = conf->CoaFlipEnabled;
+    CoaFlipBuyPercent        = conf->CoaFlipBuyPercent;
+    CoaFlipPerCycle          = conf->CoaFlipPerCycle;
+    CoaPriceQuery            = conf->CoaPriceQuery;
 }
 
 AHBConfig::~AHBConfig()
@@ -577,6 +587,11 @@ void AHBConfig::Reset()
 
     CoaRecipesPerProfession        = 0;
     CoaRecipeListingMinutes        = 0;
+    CoaTradeGoodsFirst             = false;
+    CoaFlipEnabled                 = false;
+    CoaFlipBuyPercent              = 0;
+    CoaFlipPerCycle                = 0;
+    CoaPriceQuery                  = false;
 
     //
     // Sets
@@ -2047,6 +2062,78 @@ void AHBConfig::UpdateItemStats(uint32 id, uint32 stackSize, uint64 buyout)
     }
 }
 
+uint64 AHBConfig::ListingBasePrice(ItemTemplate const* prototype)
+{
+    uint64 basePrice = 0;
+
+    if (SellAtMarketPrice)
+    {
+        basePrice = GetItemPrice(prototype->ItemId);
+    }
+
+    if (basePrice == 0)
+    {
+        if (UseBuyPriceForSeller ||
+            (CoaTradeGoodsUseBuyPrice && prototype->Class == ITEM_CLASS_TRADE_GOODS && prototype->BuyPrice))
+        {
+            basePrice = prototype->BuyPrice;
+        }
+        else
+        {
+            basePrice = prototype->SellPrice;
+        }
+    }
+
+    // Some recipes have no vendor sell price, only a buy price
+    if (basePrice == 0)
+    {
+        basePrice = prototype->BuyPrice;
+    }
+
+    return basePrice;
+}
+
+CoaAuctionItems::PriceRange AHBConfig::ListingRange(ItemTemplate const* prototype)
+{
+    if (!prototype || prototype->Quality > AHB_MAX_QUALITY)
+    {
+        return {};
+    }
+
+    if (prototype->Bonding == BIND_WHEN_PICKED_UP || prototype->Bonding == BIND_QUEST_ITEM)
+    {
+        return {};
+    }
+
+    return CoaAuctionItems::ListingRange(ListingBasePrice(prototype), GetMinPrice(prototype->Quality), GetMaxPrice(prototype->Quality));
+}
+
+uint64 AHBConfig::FlipCeiling(ItemTemplate const* prototype)
+{
+    if (!CoaFlipEnabled || !prototype || !Stocks(prototype->ItemId) || NpcItems.count(prototype->ItemId))
+    {
+        return 0;
+    }
+
+    return CoaAuctionItems::FlipCeiling(ListingRange(prototype), CoaFlipBuyPercent);
+}
+
+bool AHBConfig::Stocks(uint32 itemId) const
+{
+    for (std::set<uint32> const* bin : { &WhiteTradeGoodsBin, &GreenTradeGoodsBin, &BlueTradeGoodsBin,
+                                         &PurpleTradeGoodsBin, &OrangeTradeGoodsBin, &YellowTradeGoodsBin,
+                                         &WhiteItemsBin, &GreenItemsBin, &BlueItemsBin, &PurpleItemsBin,
+                                         &OrangeItemsBin, &YellowItemsBin })
+    {
+        if (bin->count(itemId))
+        {
+            return true;
+        }
+    }
+
+    return RecipeProfession.count(itemId) != 0;
+}
+
 uint64 AHBConfig::GetItemPrice(uint32 id)
 {
     if (itemsCount.count(id) != 0)
@@ -2112,6 +2199,11 @@ void AHBConfig::InitializeFromFile()
     CoaTradeGoodsUseBuyPrice       = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.CoA.TradeGoodsUseBuyPrice"   , true);
     CoaRecipesPerProfession        = sConfigMgr->GetOption<uint32>("AuctionHouseBot.CoA.RecipesPerProfession"    , 25);
     CoaRecipeListingMinutes        = sConfigMgr->GetOption<uint32>("AuctionHouseBot.CoA.RecipeListingMinutes"    , 60);
+    CoaTradeGoodsFirst             = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.CoA.TradeGoodsFirst"         , true);
+    CoaFlipEnabled                 = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.CoA.Flip.Enable"             , true);
+    CoaFlipBuyPercent              = std::min<uint32>(100, sConfigMgr->GetOption<uint32>("AuctionHouseBot.CoA.Flip.BuyPercent", 75));
+    CoaFlipPerCycle                = sConfigMgr->GetOption<uint32>("AuctionHouseBot.CoA.Flip.PerCycle"           , 5);
+    CoaPriceQuery                  = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.CoA.PriceQuery"              , true);
 
     //
     // Flags: items binding

@@ -153,6 +153,34 @@ AuctionHouseBot.ElapsingTimeClass = 1
 #        selection keeps changing. 0 uses ElapsingTimeClass instead.
 #    Default 60
 #
+#    AuctionHouseBot.CoA.TradeGoodsFirst
+#        Fill the trade goods quotas before any other item, and list a trade
+#        good the seller has not listed yet before repeating one, so every
+#        trade good stays in stock as far as the quotas allow.
+#    Default 1 (True)
+#
+#    AuctionHouseBot.CoA.Flip.Enable
+#        Buy out other characters' listings priced under the seller's own
+#        price and list them again at that price. Only items the seller
+#        stocks itself are bought, never vendor-sold ones.
+#    Default 1 (True)
+#
+#    AuctionHouseBot.CoA.Flip.BuyPercent
+#        A listing is underpriced when its buyout per unit is below this
+#        percentage of the lowest price the seller lists the item at.
+#    Default 75
+#
+#    AuctionHouseBot.CoA.Flip.PerCycle
+#        Most underpriced listings bought per auction house and seller cycle,
+#        cheapest first. 0 turns buying off.
+#    Default 5
+#
+#    AuctionHouseBot.CoA.PriceQuery
+#        Answer the AltBots addon's price questions (item tooltip): the
+#        seller's price range, the price it buys under and the cheapest
+#        current listing.
+#    Default 1 (True)
+#
 ###############################################################################
 
 AuctionHouseBot.CoA.ItemFilter = 1
@@ -160,6 +188,11 @@ AuctionHouseBot.CoA.CraftedItems = 1
 AuctionHouseBot.CoA.TradeGoodsUseBuyPrice = 1
 AuctionHouseBot.CoA.RecipesPerProfession = 25
 AuctionHouseBot.CoA.RecipeListingMinutes = 60
+AuctionHouseBot.CoA.TradeGoodsFirst = 1
+AuctionHouseBot.CoA.Flip.Enable = 1
+AuctionHouseBot.CoA.Flip.BuyPercent = 75
+AuctionHouseBot.CoA.Flip.PerCycle = 5
+AuctionHouseBot.CoA.PriceQuery = 1
 
 ###############################################################################
 # AUCTION HOUSE BOT FILTERS PART 1

@@ -6,10 +6,12 @@
 // From SC
 void AddAHBotCommandScripts();
 void AddAHBotScripts();
+void AddAHBotPriceQueryScripts();
 
 // Add all
 void Addmod_ah_botScripts()
 {
     AddAHBotCommandScripts();
     AddAHBotScripts();
+    AddAHBotPriceQueryScripts();
 }
