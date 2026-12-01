@@ -391,7 +391,6 @@ void AddSC_AscensionPrestigiousCache();
 void AddSC_AscensionCallboardCache();
 void AddSC_AscensionCallboardContracts();
 void AddSC_AscensionQuestMarkers();
-void AddSC_AscensionClassicClassBook();
 void AddSC_AscensionFireLordCache();
 void AddSC_AscensionTierTokenVendor();
 void AddSC_AscensionWarcraftRebornScrollShops();
@@ -703,7 +702,6 @@ void AddCoAScripts()
     AddSC_AscensionCallboardCache();
     AddSC_AscensionCallboardContracts();
     AddSC_AscensionQuestMarkers();
-    AddSC_AscensionClassicClassBook();
     AddSC_AscensionFireLordCache();
     AddSC_AscensionTierTokenVendor();
     AddSC_AscensionWarcraftRebornScrollShops();
