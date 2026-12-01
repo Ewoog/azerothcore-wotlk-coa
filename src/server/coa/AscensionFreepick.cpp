@@ -257,6 +257,12 @@ bool RealmOffersMysticAltars()
     return MysticAltars;
 }
 
+bool MysticAltarItemAvailable(std::uint32_t itemId)
+{
+    return MysticAltars ||
+        std::find(MYSTIC_ALTAR_ITEMS.begin(), MYSTIC_ALTAR_ITEMS.end(), itemId) == MYSTIC_ALTAR_ITEMS.end();
+}
+
 bool IsFreepickHero(Player const* player)
 {
     return Classless && player->getClass() == CLASS_HERO && !AscensionWildcard::IsWildcardHero(player);
