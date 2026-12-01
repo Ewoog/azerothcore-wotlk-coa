@@ -1,7 +1,8 @@
 import struct
 import unittest
 
-from merge_custom_race_dbcs import Dbc, merge, parse_custom_races
+from merge_custom_race_dbcs import (APPEND_PACK_ONLY, PACK_WINS, START_OUTFITS, STRING_FIELDS, Dbc, merge,
+                                    parse_custom_races)
 
 
 def dbc(rows, fields, strings=b'\0'):
@@ -21,17 +22,26 @@ def text(row_and_table, index):
 
 class MergeTest(unittest.TestCase):
     def test_pack_rows_replace_race_rows_and_keep_their_strings(self):
-        ours = dbc([(1, 7, 22), (2, 8, 28)], 3, b'\0Interface\\Glues\\Race\0Human\0Orc\0')
-        pack = dbc([(2, 9, 22), (30, 4, 29)], 3, b'\0Interface\\Glues\\Race\0OrcNew\0Murloc\0')
-        merged, report = merge('ChrRaces.dbc', ours, pack, {})
+        ours = dbc([(1, 1, 7), (2, 8, 8)], 3, b'\0Aldric\0Grom\0')
+        pack = dbc([(2, 1, 9), (30, 7, 4)], 3, b'\0Gromm\0Mrrgl\0')
+        merged, report = merge('NameGen.dbc', ours, pack, {})
         result = rows(merged)
         self.assertEqual(report['policy'], 'pack wins')
-        self.assertEqual(report['string_fields'], [2])
+        self.assertEqual(report['string_fields'], [1])
         self.assertEqual(sorted(result), [1, 2, 30])
-        self.assertEqual(result[2][0][1], 9)
-        self.assertEqual(text(result[2], 2), 'OrcNew')
-        self.assertEqual(text(result[30], 2), 'Murloc')
-        self.assertEqual(text(result[1], 2), 'Human')
+        self.assertEqual(result[2][0][2], 9)
+        self.assertEqual(text(result[2], 1), 'Gromm')
+        self.assertEqual(text(result[30], 1), 'Mrrgl')
+        self.assertEqual(text(result[1], 1), 'Aldric')
+
+    def test_declared_string_fields_must_hold_strings(self):
+        ours = dbc([(1, 1, 7)], 3, b'\0Aldric\0')
+        pack = dbc([(2, 3, 9)], 3, b'\0Gromm\0')
+        with self.assertRaises(ValueError):
+            merge('NameGen.dbc', ours, pack, {})
+
+    def test_every_table_that_takes_pack_rows_declares_its_strings(self):
+        self.assertLessEqual(PACK_WINS | APPEND_PACK_ONLY | {START_OUTFITS}, STRING_FIELDS.keys())
 
     def test_unlisted_tables_keep_only_our_rows(self):
         ours = dbc([(1, 5), (2, 6)], 2)
@@ -43,7 +53,7 @@ class MergeTest(unittest.TestCase):
     def test_display_tables_gain_pack_only_rows_without_losing_ours(self):
         ours = dbc([(1, 5)], 2)
         pack = dbc([(1, 9), (977437, 7)], 2)
-        merged, _ = merge('CreatureDisplayInfo.dbc', ours, pack, {})
+        merged, _ = merge('CreatureSoundData.dbc', ours, pack, {})
         self.assertEqual({key: value[0] for key, value in rows(merged).items()}, {1: (1, 5), 977437: (977437, 7)})
 
     def test_custom_races_get_their_base_race_outfits(self):
