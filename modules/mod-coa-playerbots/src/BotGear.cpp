@@ -224,6 +224,19 @@ bool AllowedSoon(Player* bot, ItemTemplate const* item, uint8 levelsAhead)
     return !ItemPower(item, !pvp) || ItemPower(item, pvp);
 }
 
+bool Wearable(Player* bot, ItemTemplate const* item, uint8 levelsAhead)
+{
+    if (!bot || !item || item->Quality < ITEM_QUALITY_NORMAL || BotAI::IsProfessionTool(item))
+        return false;
+    unsigned const maxLevel = sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL);
+    if (!BotGearPolicy::WithinReach(bot->GetLevel(), item->RequiredLevel, levelsAhead, maxLevel))
+        return false;
+    if (!ProficientIgnoringLevel(bot, item))
+        return false;
+    bool pvp = bot->InBattleground() || bot->InArena() || bot->GetPlayerSetting("coa.bot.gear", 0).value == 1;
+    return !ItemPower(item, !pvp) || ItemPower(item, pvp);
+}
+
 float PowerScore(Player* bot, ItemTemplate const* item)
 {
     bool pvp = bot->InBattleground() || bot->InArena() || bot->GetPlayerSetting("coa.bot.gear", 0).value == 1;

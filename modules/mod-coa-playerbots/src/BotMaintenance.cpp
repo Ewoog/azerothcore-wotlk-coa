@@ -920,10 +920,10 @@ namespace
             if (eslot == NULL_SLOT)
                 return false;
             Item* current = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, eslot);
-            float newScore = BotAI::ScoreItemForBot(bot, proto, role);
+            float newScore = BotAI::ScoreItemInstance(bot, item, role);
             if (current)
             {
-                float currentScore = BotAI::ScoreItemForBot(bot, BotGear::Effective(current), role);
+                float currentScore = BotAI::ScoreItemInstance(bot, current, role);
                 if (newScore <= currentScore * 1.05f)
                     return false;
             }
@@ -984,7 +984,7 @@ namespace
             bool tooHigh = req && req > uint32(level) + 5;
             bool upcoming = canWear && req > level && req <= uint32(level) + 5;
             uint8 eslot = bot->FindEquipSlot(proto, NULL_SLOT, true);
-            float score = BotAI::ScoreItemForBot(bot, proto, role);
+            float score = BotAI::ScoreItemInstance(bot, item, role);
             items.push_back({ item, eslot, score, req, canWear, tooHigh, upcoming });
         });
 
@@ -996,7 +996,7 @@ namespace
             if (!c.upcoming || c.eslot == NULL_SLOT)
                 continue;
             Item* current = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, c.eslot);
-            float currentScore = current ? BotAI::ScoreItemForBot(bot, BotGear::Effective(current), role) : 0.0f;
+            float currentScore = current ? BotAI::ScoreItemInstance(bot, current, role) : 0.0f;
             if (current && c.score <= currentScore * 1.05f)
                 continue;
             auto it = bestSpareScore.find(c.eslot);
@@ -1024,7 +1024,7 @@ namespace
             }
 
             Item* current = (c.eslot != NULL_SLOT) ? bot->GetItemByPos(INVENTORY_SLOT_BAG_0, c.eslot) : nullptr;
-            float currentScore = current ? BotAI::ScoreItemForBot(bot, BotGear::Effective(current), role) : 0.0f;
+            float currentScore = current ? BotAI::ScoreItemInstance(bot, current, role) : 0.0f;
             bool upgrade = current ? (c.score > currentScore * 1.05f) : (c.eslot != NULL_SLOT);
             bool uselessBlue = proto->Quality >= ITEM_QUALITY_RARE
                 && current && c.score < currentScore * 0.5f;
@@ -1050,8 +1050,8 @@ namespace
         if (!current)
             return false;
         BotRole role = BotAI::GetRole(bot->GetGUID());
-        float const wornScore = BotAI::ScoreItemForBot(bot, BotGear::Effective(current), role);
-        if (BotAI::ScoreItemForBot(bot, proto, role) > wornScore * 1.05f)
+        float const wornScore = BotAI::ScoreItemInstance(bot, current, role);
+        if (BotAI::ScoreItemInstance(bot, item, role) > wornScore * 1.05f)
             return false;
         uint32 const keepQuality = sBotMgr->InventoryKeepQuality();
         if (proto->Quality >= keepQuality && CountFreeGeneralSlotsLocal(bot) > _settings.freeSlotTarget)

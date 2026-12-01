@@ -25,6 +25,10 @@ ItemTemplate const* DropTemplate(Player const* bot, ItemTemplate const* authored
 // Allowed, or would be once the bot gains up to `levelsAhead` levels (class, proficiency and gear
 // rules still apply now).
 bool AllowedSoon(Player* bot, ItemTemplate const* item, uint8 levelsAhead);
+// Whether the bot can wear a piece it already holds or is offered, now or within `levelsAhead` levels: class, race,
+// proficiency, level and the PvE/PvP power rule. Unlike Allowed it ignores the gear catalogue and the level-bracket
+// caps, which decide what new gear a bot is handed, not whether a real drop or its worn gear is usable.
+bool Wearable(Player* bot, ItemTemplate const* item, uint8 levelsAhead);
 // The proficiency part of CanUseItem for an item whose only blocker is the bot's level.
 bool ProficientIgnoringLevel(Player const* bot, ItemTemplate const* item);
 float PowerScore(Player* bot, ItemTemplate const* item);
