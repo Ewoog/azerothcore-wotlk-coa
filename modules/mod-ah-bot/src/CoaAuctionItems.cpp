@@ -14,6 +14,7 @@
 #include "SpellMgr.h"
 
 #include <string_view>
+#include <unordered_map>
 
 namespace
 {
@@ -47,12 +48,46 @@ namespace
 
         return items;
     }
+
+    std::unordered_map<uint32, uint32> CollectProfessionSpells()
+    {
+        std::unordered_map<uint32, uint32> spells;
+
+        for (uint32 i = 0; i < sSkillLineAbilityStore.GetNumRows(); ++i)
+        {
+            SkillLineAbilityEntry const* ability = sSkillLineAbilityStore.LookupEntry(i);
+            if (ability && IsProfessionSkill(ability->SkillLine) && sSpellMgr->GetSpellInfo(ability->Spell))
+                spells.emplace(ability->Spell, ability->SkillLine);
+        }
+
+        return spells;
+    }
 }
 
 std::unordered_set<std::uint32_t> const& CoaAuctionItems::ProfessionCraftedItems()
 {
     static std::unordered_set<std::uint32_t> const items = CollectProfessionCraftedItems();
     return items;
+}
+
+std::uint32_t CoaAuctionItems::TaughtProfession(ItemTemplate const& proto)
+{
+    if (proto.Class != ITEM_CLASS_RECIPE)
+        return 0;
+
+    static std::unordered_map<uint32, uint32> const spells = CollectProfessionSpells();
+
+    for (auto const& spell : proto.Spells)
+    {
+        if (spell.SpellId <= 0)
+            continue;
+
+        auto itr = spells.find(uint32(spell.SpellId));
+        if (itr != spells.end())
+            return itr->second;
+    }
+
+    return 0;
 }
 
 CoaAuctionItems::Candidate CoaAuctionItems::Describe(ItemTemplate const& proto)
@@ -63,5 +98,6 @@ CoaAuctionItems::Candidate CoaAuctionItems::Describe(ItemTemplate const& proto)
     c.worldforged = std::string_view(proto.Description).substr(0, WorldforgedMarker.size()) == WorldforgedMarker;
     c.soulbound = proto.Bonding == BIND_WHEN_PICKED_UP || proto.Bonding == BIND_QUEST_ITEM;
     c.craftedByProfession = ProfessionCraftedItems().count(proto.ItemId) != 0;
+    c.teachesProfessionRecipe = TaughtProfession(proto) != 0;
     return c;
 }

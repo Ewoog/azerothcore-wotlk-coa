@@ -30,6 +30,7 @@ namespace CoaAuctionItems
         bool worldforged = false;
         bool soulbound = false;
         bool craftedByProfession = false;
+        bool teachesProfessionRecipe = false;
     };
 
     constexpr bool IsScaledEntry(std::uint32_t entry)
@@ -38,19 +39,23 @@ namespace CoaAuctionItems
     }
 
     // Stock items may be sold; Conquest of Azeroth items only when a
-    // profession recipe makes them. Scaled copies, Worldforged items,
+    // profession recipe makes them or they teach one. Scaled copies, Worldforged items,
     // soulbound items and items the client has no Item.dbc row for never are.
     constexpr bool Sellable(Candidate const& c)
     {
         if (!c.hasClientRow || c.worldforged || c.soulbound || IsScaledEntry(c.entry))
             return false;
 
-        return c.entry <= LastStockItemEntry || c.craftedByProfession;
+        return c.entry <= LastStockItemEntry || c.craftedByProfession || c.teachesProfessionRecipe;
     }
 
     // Items created by a spell taught on a primary or secondary profession
     // skill line, read once from the loaded DBC and spell stores.
     std::unordered_set<std::uint32_t> const& ProfessionCraftedItems();
+
+    // The primary or secondary profession skill line whose recipe this item
+    // teaches, or 0 when it teaches none.
+    std::uint32_t TaughtProfession(ItemTemplate const& proto);
 
     Candidate Describe(ItemTemplate const& proto);
 }

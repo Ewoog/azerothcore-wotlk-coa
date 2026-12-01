@@ -373,6 +373,10 @@ AHBConfig::AHBConfig(uint32 ahid, AHBConfig* conf)
     {
         YellowItemsBin.insert(id);
     }
+
+    CoaRecipesPerProfession = conf->CoaRecipesPerProfession;
+    RecipeBins              = conf->RecipeBins;
+    RecipeProfession        = conf->RecipeProfession;
 }
 
 AHBConfig::~AHBConfig()
@@ -570,6 +574,8 @@ void AHBConfig::Reset()
     DisableTGsBelowReqSkillRank    = false;
     DisableTGsAboveReqSkillRank    = false;
 
+    CoaRecipesPerProfession        = 0;
+
     //
     // Sets
     //
@@ -595,6 +601,9 @@ void AHBConfig::Reset()
     PurpleItemsBin.clear();
     OrangeItemsBin.clear();
     YellowItemsBin.clear();
+
+    RecipeBins.clear();
+    RecipeProfession.clear();
 
     itemsCount.clear();
     itemsSum.clear();
@@ -2099,6 +2108,7 @@ void AHBConfig::InitializeFromFile()
     CoaItemFilter                  = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.CoA.ItemFilter"              , true);
     CoaCraftedItems                = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.CoA.CraftedItems"            , true);
     CoaTradeGoodsUseBuyPrice       = sConfigMgr->GetOption<bool>  ("AuctionHouseBot.CoA.TradeGoodsUseBuyPrice"   , true);
+    CoaRecipesPerProfession        = sConfigMgr->GetOption<uint32>("AuctionHouseBot.CoA.RecipesPerProfession"    , 10);
 
     //
     // Flags: items binding
@@ -2636,6 +2646,9 @@ void AHBConfig::InitializeBins()
 
     ItemTemplateContainer const* its = sObjectMgr->GetItemTemplateStore();
 
+    RecipeBins.clear();
+    RecipeProfession.clear();
+
     for (ItemTemplateContainer::const_iterator itr = its->begin(); itr != its->end(); ++itr)
     {
 
@@ -2651,6 +2664,26 @@ void AHBConfig::InitializeBins()
             }
 
             continue;
+        }
+
+        //
+        // Conquest of Azeroth: tradable recipes of every profession, whatever their source
+        //
+
+        if (CoaRecipesPerProfession > 0 && itr->second.Class == ITEM_CLASS_RECIPE)
+        {
+            ItemTemplate const& recipe = itr->second;
+
+            bool tradable = recipe.Bonding == NO_BIND || recipe.Bonding == BIND_WHEN_EQUIPPED || recipe.Bonding == BIND_WHEN_USE;
+            bool priced   = recipe.SellPrice > 0 || recipe.BuyPrice > 0;
+            bool enabled  = SellerWhiteList.empty() ? DisableItemStore.count(recipe.ItemId) == 0 : SellerWhiteList.count(recipe.ItemId) != 0;
+            uint32 skill  = CoaAuctionItems::TaughtProfession(recipe);
+
+            if (tradable && priced && enabled && recipe.Quality <= AHB_MAX_QUALITY && skill)
+            {
+                RecipeBins[skill].push_back(recipe.ItemId);
+                RecipeProfession[recipe.ItemId] = skill;
+            }
         }
 
         //
@@ -3417,6 +3450,7 @@ void AHBConfig::InitializeBins()
     LOG_INFO("module", "AHBot: loaded {} purple items"      , uint32(PurpleItemsBin.size()));
     LOG_INFO("module", "AHBot: loaded {} orange items"      , uint32(OrangeItemsBin.size()));
     LOG_INFO("module", "AHBot: loaded {} yellow items"      , uint32(YellowItemsBin.size()));
+    LOG_INFO("module", "AHBot: loaded {} tradable recipes over {} professions", uint32(RecipeProfession.size()), uint32(RecipeBins.size()));
 }
 
 std::set<uint32> AHBConfig::getCommaSeparatedIntegers(std::string text)

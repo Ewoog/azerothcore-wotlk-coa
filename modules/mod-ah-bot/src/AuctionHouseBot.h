@@ -52,6 +52,8 @@ private:
     //
     void Sell(Player *AHBplayer, AHBConfig *config);
     void Buy (Player *AHBplayer, AHBConfig *config, WorldSession *session);
+    void SellRecipes(Player* AHBplayer, AHBConfig* config, AuctionHouseEntry const* ahEntry, AuctionHouseObject* auctionHouse);
+    bool PostAuction(Player* AHBplayer, AHBConfig* config, AuctionHouseEntry const* ahEntry, AuctionHouseObject* auctionHouse, uint32 itemID);
 
     //
     // Utilities

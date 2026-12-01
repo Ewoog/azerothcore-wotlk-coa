@@ -30,6 +30,9 @@
 #include "AuctionHouseBotCommon.h"
 #include "AuctionHouseSearcher.h"
 
+#include <unordered_map>
+#include <unordered_set>
+
 using namespace std;
 
 AuctionHouseBot::AuctionHouseBot(uint32 account, uint32 id)
@@ -556,6 +559,12 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
     // Check if we are clear to proceed
     //
 
+    //
+    // Keep recipes of every profession on sale, apart from the regular stock
+    //
+
+    SellRecipes(AHBplayer, config, ahEntry, auctionHouse);
+
     bool aboveMin = false;
     bool aboveMax = false;
     uint32 nbOfAuctions = getNofAuctions(config, auctionHouse, AHBplayer->GetGUID());
@@ -770,154 +779,11 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
             continue;
         }
 
-        //
-        // Retrieve information about the selected item
-        //
-
-        ItemTemplate const* prototype = sObjectMgr->GetItemTemplate(itemID);
-
-        if (prototype == NULL)
+        if (!PostAuction(AHBplayer, config, ahEntry, auctionHouse, itemID))
         {
             err++;
-
-            if (config->DebugOutSeller)
-            {
-                LOG_ERROR("module", "AHBot [{}]: could not get prototype of item {}", _id, itemID);
-            }
-
             continue;
         }
-
-        Item* item = Item::CreateItem(itemID, 1, AHBplayer);
-
-        if (item == NULL)
-        {
-            err++;
-
-            if (config->DebugOutSeller)
-            {
-                LOG_ERROR("module", "AHBot [{}]: could not create item from prototype {}", _id, itemID);
-            }
-
-            continue;
-        }
-
-        //
-        // Start interacting with the item by adding a random property
-        //
-
-        item->AddToUpdateQueueOf(AHBplayer);
-
-        uint32 randomPropertyId = Item::GenerateItemRandomPropertyId(itemID);
-
-        if (randomPropertyId != 0)
-        {
-            item->SetItemRandomProperties(randomPropertyId);
-        }
-
-        if (prototype->Quality > AHB_MAX_QUALITY)
-        {
-            err++;
-
-            if (config->DebugOutSeller)
-            {
-                LOG_ERROR("module", "AHBot [{}]: Quality {} TOO HIGH for item {}", _id, prototype->Quality, itemID);
-            }
-
-            item->RemoveFromUpdateQueueOf(AHBplayer);
-            continue;
-        }
-
-        //
-        // Determine the price
-        //
-
-        uint64 buyoutPrice = 0;
-        uint64 bidPrice = 0;
-        uint32 stackCount = 1;
-
-        if (config->SellAtMarketPrice)
-        {
-            buyoutPrice = config->GetItemPrice(itemID);
-        }
-
-        if (buyoutPrice == 0)
-        {
-            if (config->UseBuyPriceForSeller ||
-                (config->CoaTradeGoodsUseBuyPrice && prototype->Class == ITEM_CLASS_TRADE_GOODS && prototype->BuyPrice))
-            {
-                buyoutPrice = prototype->BuyPrice;
-            }
-            else
-            {
-                buyoutPrice = prototype->SellPrice;
-            }
-        }
-
-        buyoutPrice = buyoutPrice * urand(config->GetMinPrice(prototype->Quality), config->GetMaxPrice(prototype->Quality));
-        buyoutPrice = buyoutPrice / 100;
-
-        bidPrice    = buyoutPrice * urand(config->GetMinBidPrice(prototype->Quality), config->GetMaxBidPrice(prototype->Quality));
-        bidPrice    = bidPrice / 100;
-
-        //
-        // Determine the stack size
-        //
-
-        if (config->GetMaxStack(prototype->Quality) > 1 && item->GetMaxStackCount() > 1)
-        {
-            stackCount = minValue(getStackCount(config, item->GetMaxStackCount()), config->GetMaxStack(prototype->Quality));
-        }
-        else if (config->GetMaxStack(prototype->Quality) == 0 && item->GetMaxStackCount() > 1)
-        {
-            stackCount = getStackCount(config, item->GetMaxStackCount());
-        }
-        else
-        {
-            stackCount = 1;
-        }
-
-        item->SetCount(stackCount);
-
-        //
-        // Determine the auction time
-        //
-
-        uint32 elapsingTime = getElapsedTime(config->ElapsingTimeClass);
-
-        //
-        // Determine the deposit
-        //
-
-        uint32 deposit = sAuctionMgr->GetAuctionDeposit(ahEntry, elapsingTime, item, stackCount);
-
-        //
-        // Perform the auction
-        //
-
-        auto trans = CharacterDatabase.BeginTransaction();
-
-        AuctionEntry* auctionEntry      = new AuctionEntry();
-        auctionEntry->Id                = sObjectMgr->GenerateAuctionID();
-        auctionEntry->houseId           = AuctionHouseId(config->GetAHID());
-        auctionEntry->item_guid         = item->GetGUID();
-        auctionEntry->item_template     = item->GetEntry();
-        auctionEntry->itemCount         = item->GetCount();
-        auctionEntry->owner             = AHBplayer->GetGUID();
-        auctionEntry->startbid          = bidPrice * stackCount;
-        auctionEntry->buyout            = buyoutPrice * stackCount;
-        auctionEntry->bid               = 0;
-        auctionEntry->deposit           = deposit;
-        auctionEntry->expire_time       = (time_t)elapsingTime + time(NULL);
-        auctionEntry->auctionHouseEntry = ahEntry;
-
-        item->SaveToDB(trans);
-        item->RemoveFromUpdateQueueOf(AHBplayer);
-        sAuctionMgr->AddAItem(item);
-        auctionHouse->AddAuction(auctionEntry);
-        auctionEntry->SaveToDB(trans);
-
-        CharacterDatabase.CommitTransaction(trans);
 
         //
         // Increments the number of items presents in the auction
@@ -989,16 +855,250 @@ void AuctionHouseBot::Sell(Player* AHBplayer, AHBConfig* config)
         }
 
         nbSold++;
-
-        if (config->TraceSeller)
-        {
-            LOG_INFO("module", "AHBot [{}]: New stack ah={}, id={}, stack={}, bid={}, buyout={}", _id, config->GetAHID(), itemID, stackCount, auctionEntry->startbid, auctionEntry->buyout);
-        }
     }
 
     if (config->TraceSeller)
     {
         LOG_INFO("module", "AHBot [{}]: auctionhouse {}, req={}, sold={}, aboveMin={}, aboveMax={}, loopBrk={}, noNeed={}, tooMany={}, binEmpty={}, err={}", _id, config->GetAHID(), nbItemsToSellThisCycle, nbSold, aboveMin, aboveMax, loopBrk, noNeed, tooMany, binEmpty, err);
+    }
+}
+
+// =============================================================================
+// Create one auction of the given item for the bot
+// =============================================================================
+
+bool AuctionHouseBot::PostAuction(Player* AHBplayer, AHBConfig* config, AuctionHouseEntry const* ahEntry, AuctionHouseObject* auctionHouse, uint32 itemID)
+{
+    //
+    // Retrieve information about the selected item
+    //
+
+    ItemTemplate const* prototype = sObjectMgr->GetItemTemplate(itemID);
+
+    if (prototype == NULL)
+    {
+        if (config->DebugOutSeller)
+        {
+            LOG_ERROR("module", "AHBot [{}]: could not get prototype of item {}", _id, itemID);
+        }
+
+        return false;
+    }
+
+    Item* item = Item::CreateItem(itemID, 1, AHBplayer);
+
+    if (item == NULL)
+    {
+        if (config->DebugOutSeller)
+        {
+            LOG_ERROR("module", "AHBot [{}]: could not create item from prototype {}", _id, itemID);
+        }
+
+        return false;
+    }
+
+    //
+    // Start interacting with the item by adding a random property
+    //
+
+    item->AddToUpdateQueueOf(AHBplayer);
+
+    uint32 randomPropertyId = Item::GenerateItemRandomPropertyId(itemID);
+
+    if (randomPropertyId != 0)
+    {
+        item->SetItemRandomProperties(randomPropertyId);
+    }
+
+    if (prototype->Quality > AHB_MAX_QUALITY)
+    {
+        if (config->DebugOutSeller)
+        {
+            LOG_ERROR("module", "AHBot [{}]: Quality {} TOO HIGH for item {}", _id, prototype->Quality, itemID);
+        }
+
+        item->RemoveFromUpdateQueueOf(AHBplayer);
+        return false;
+    }
+
+    //
+    // Determine the price
+    //
+
+    uint64 buyoutPrice = 0;
+    uint64 bidPrice = 0;
+    uint32 stackCount = 1;
+
+    if (config->SellAtMarketPrice)
+    {
+        buyoutPrice = config->GetItemPrice(itemID);
+    }
+
+    if (buyoutPrice == 0)
+    {
+        if (config->UseBuyPriceForSeller ||
+            (config->CoaTradeGoodsUseBuyPrice && prototype->Class == ITEM_CLASS_TRADE_GOODS && prototype->BuyPrice))
+        {
+            buyoutPrice = prototype->BuyPrice;
+        }
+        else
+        {
+            buyoutPrice = prototype->SellPrice;
+        }
+    }
+
+    // Some recipes have no vendor sell price, only a buy price
+    if (buyoutPrice == 0)
+    {
+        buyoutPrice = prototype->BuyPrice;
+    }
+
+    buyoutPrice = buyoutPrice * urand(config->GetMinPrice(prototype->Quality), config->GetMaxPrice(prototype->Quality));
+    buyoutPrice = buyoutPrice / 100;
+
+    bidPrice    = buyoutPrice * urand(config->GetMinBidPrice(prototype->Quality), config->GetMaxBidPrice(prototype->Quality));
+    bidPrice    = bidPrice / 100;
+
+    //
+    // Determine the stack size
+    //
+
+    if (config->GetMaxStack(prototype->Quality) > 1 && item->GetMaxStackCount() > 1)
+    {
+        stackCount = minValue(getStackCount(config, item->GetMaxStackCount()), config->GetMaxStack(prototype->Quality));
+    }
+    else if (config->GetMaxStack(prototype->Quality) == 0 && item->GetMaxStackCount() > 1)
+    {
+        stackCount = getStackCount(config, item->GetMaxStackCount());
+    }
+    else
+    {
+        stackCount = 1;
+    }
+
+    item->SetCount(stackCount);
+
+    //
+    // Determine the auction time
+    //
+
+    uint32 elapsingTime = getElapsedTime(config->ElapsingTimeClass);
+
+    //
+    // Determine the deposit
+    //
+
+    uint32 deposit = sAuctionMgr->GetAuctionDeposit(ahEntry, elapsingTime, item, stackCount);
+
+    //
+    // Perform the auction
+    //
+
+    auto trans = CharacterDatabase.BeginTransaction();
+
+    AuctionEntry* auctionEntry      = new AuctionEntry();
+    auctionEntry->Id                = sObjectMgr->GenerateAuctionID();
+    auctionEntry->houseId           = AuctionHouseId(config->GetAHID());
+    auctionEntry->item_guid         = item->GetGUID();
+    auctionEntry->item_template     = item->GetEntry();
+    auctionEntry->itemCount         = item->GetCount();
+    auctionEntry->owner             = AHBplayer->GetGUID();
+    auctionEntry->startbid          = bidPrice * stackCount;
+    auctionEntry->buyout            = buyoutPrice * stackCount;
+    auctionEntry->bid               = 0;
+    auctionEntry->deposit           = deposit;
+    auctionEntry->expire_time       = (time_t)elapsingTime + time(NULL);
+    auctionEntry->auctionHouseEntry = ahEntry;
+
+    item->SaveToDB(trans);
+    item->RemoveFromUpdateQueueOf(AHBplayer);
+    sAuctionMgr->AddAItem(item);
+    auctionHouse->AddAuction(auctionEntry);
+    auctionEntry->SaveToDB(trans);
+
+    CharacterDatabase.CommitTransaction(trans);
+
+    if (config->TraceSeller)
+    {
+        LOG_INFO("module", "AHBot [{}]: New stack ah={}, id={}, stack={}, bid={}, buyout={}", _id, config->GetAHID(), itemID, stackCount, auctionEntry->startbid, auctionEntry->buyout);
+    }
+
+    return true;
+}
+
+// =============================================================================
+// Keep a few tradable recipes of every profession listed
+// =============================================================================
+
+void AuctionHouseBot::SellRecipes(Player* AHBplayer, AHBConfig* config, AuctionHouseEntry const* ahEntry, AuctionHouseObject* auctionHouse)
+{
+    if (config->CoaRecipesPerProfession == 0 || config->RecipeBins.empty())
+    {
+        return;
+    }
+
+    //
+    // Count the recipes this bot has listed, by profession, and remember which ones
+    //
+
+    std::unordered_map<uint32, uint32> listedPerProfession;
+    std::unordered_set<uint32> listedRecipes;
+
+    for (AuctionHouseObject::AuctionEntryMap::const_iterator itr = auctionHouse->GetAuctionsBegin(); itr != auctionHouse->GetAuctionsEnd(); ++itr)
+    {
+        AuctionEntry* Aentry = itr->second;
+
+        if (Aentry->owner.GetCounter() != _id)
+        {
+            continue;
+        }
+
+        auto profession = config->RecipeProfession.find(Aentry->item_template);
+
+        if (profession == config->RecipeProfession.end())
+        {
+            continue;
+        }
+
+        ++listedPerProfession[profession->second];
+        listedRecipes.insert(Aentry->item_template);
+    }
+
+    //
+    // Top every profession up to the configured count, one of each recipe at most
+    //
+
+    uint32 budget = config->ItemsPerCycle;
+    uint32 posted = 0;
+
+    for (auto const& [profession, recipes] : config->RecipeBins)
+    {
+        uint32 listed = listedPerProfession[profession];
+
+        for (uint32 attempt = 0; listed < config->CoaRecipesPerProfession && budget > 0 && attempt < AUCTION_HOUSE_BOT_LOOP_BREAKER; ++attempt)
+        {
+            uint32 itemID = recipes[urand(0, recipes.size() - 1)];
+
+            if (listedRecipes.count(itemID))
+            {
+                continue;
+            }
+
+            if (!PostAuction(AHBplayer, config, ahEntry, auctionHouse, itemID))
+            {
+                continue;
+            }
+
+            listedRecipes.insert(itemID);
+            ++listed;
+            ++posted;
+            --budget;
+        }
+    }
+
+    if (config->TraceSeller)
+    {
+        LOG_INFO("module", "AHBot [{}]: auctionhouse {}, listed {} recipes over {} professions", _id, config->GetAHID(), posted, uint32(config->RecipeBins.size()));
     }
 }
 

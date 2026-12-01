@@ -23,6 +23,8 @@
 #include <map>
 #include <set>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 #include "ObjectMgr.h"
 
@@ -205,6 +207,7 @@ public:
     bool   CoaItemFilter;
     bool   CoaCraftedItems;
     bool   CoaTradeGoodsUseBuyPrice;
+    uint32 CoaRecipesPerProfession;
 
     bool   No_Bind;
     bool   Bind_When_Picked_Up;
@@ -294,6 +297,13 @@ public:
     std::set<uint32> PurpleItemsBin;
     std::set<uint32> OrangeItemsBin;
     std::set<uint32> YellowItemsBin;
+
+    //
+    // Tradable recipes by the profession skill line they teach, and the reverse lookup
+    //
+
+    std::map<uint32, std::vector<uint32>> RecipeBins;
+    std::unordered_map<uint32, uint32>    RecipeProfession;
 
     //
     // Constructors/destructors
