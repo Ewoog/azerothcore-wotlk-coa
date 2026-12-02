@@ -2243,7 +2243,6 @@ namespace
     char const* const KEEP_BAG_WITH_ITEMS = "bag with items inside";
     char const* const KEEP_REFUNDABLE = "refundable purchase";
     char const* const KEEP_HEARTHSTONE = "hearthstone";
-    char const* const KEEP_ARCHIVED = "saved gear";
     char const* const KEEP_PROTECTED = "protected item";
     char const* const KEEP_GATHER_ORDER = "gather order material";
     char const* const KEEP_CRAFT_ORDER = "crafting order material";
@@ -2303,8 +2302,6 @@ namespace
             return KEEP_REFUNDABLE;
         if (entry == HEARTHSTONE_ENTRY)
             return KEEP_HEARTHSTONE;
-        if (BotGear::Archived(item))
-            return KEEP_ARCHIVED;
         if (BotEconomy::IsProtectedItem(entry))
             return KEEP_PROTECTED;
         if (orderItem && entry == orderItem)
