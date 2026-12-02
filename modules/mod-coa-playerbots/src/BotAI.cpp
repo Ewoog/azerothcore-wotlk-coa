@@ -302,6 +302,8 @@ struct BotAIState
     // many in a row: a corpse is given up only after HUNT_SKIN_MAX_ATTEMPTS, not on the first miss.
     ObjectGuid huntSkinFailGuid;
     uint32 huntSkinFailCount = 0;
+    // The creature the hunt last attacked: counted as a kill for the order once it dies ours.
+    ObjectGuid huntTargetGuid;
     uint32 nextHuntScanMs = 0;
     bool huntLastScanFound = false;
 
@@ -4667,6 +4669,17 @@ void NoteHuntSkinFailure(Player* bot, BotAIState& state, ObjectGuid corpse)
 // TryProcessPendingLoot's job (it runs before UpdateSoloWorld and loots every kill).
 bool TryHuntForOrder(Player* bot, uint32 diff, BotAIState& state, BotMgr::GatherSourceInfo const& info)
 {
+    if (!state.huntTargetGuid.IsEmpty())
+    {
+        Creature* last = ObjectAccessor::GetCreature(*bot, state.huntTargetGuid);
+        if (!last || !last->IsAlive())
+        {
+            if (last && last->GetLootRecipientGUID() == bot->GetGUID())
+                sBotMgr->NoteHuntKill(bot->GetGUID());
+            state.huntTargetGuid = ObjectGuid::Empty;
+        }
+    }
+
     // 1. A skinning cast in flight: wait for it, then take the hide and close the loot window.
     if (!state.huntSkinGuid.IsEmpty())
     {
@@ -4749,6 +4762,13 @@ bool TryHuntForOrder(Player* bot, uint32 diff, BotAIState& state, BotMgr::Gather
             }
             bot->SetFacingToObject(corpse);
             SpellCastResult const result = bot->CastSpell(corpse, skinSpell, false);
+            sBotMgr->NoteHuntSkinCast(bot->GetGUID(), result == SPELL_CAST_OK ? 0 : uint32(result));
+            // No Skinning Knife (sold, destroyed by a bag sweep, never granted into full bags).
+            if (result == SPELL_FAILED_TOTEMS || result == SPELL_FAILED_TOTEM_CATEGORY)
+            {
+                sBotMgr->MakeRoomForGatherOrder(bot);
+                BotProgression::GrantProfessionTools(bot);
+            }
             if (result == SPELL_CAST_OK)
             {
                 state.huntSkinGuid = corpse->GetGUID();
@@ -4795,6 +4815,7 @@ bool TryHuntForOrder(Player* bot, uint32 diff, BotAIState& state, BotMgr::Gather
     BotMovement::ForceReleaseOwner(bot, MoveOwner::Gather);
     BotMovement::ForceReleaseOwner(bot, MoveOwner::Grind);
     bot->Attack(target, true);
+    state.huntTargetGuid = target->GetGUID();
     return true;
 }
 
@@ -4906,8 +4927,20 @@ void UpdateSoloWorld(Player* bot, uint32 diff, BotAIState& state)
         bool const hunting = sourceInfo.IsHunt();
         if (hunting && sourceInfo.SkinOnly() && !FindSkinningSpell(bot))
         {
-            sBotMgr->FailGuildGatherOrder(bot->GetGUID(), "noskinning"); // gatherOrder dangles from here on
-            return;
+            // Assigned while dead or busy: learn it now. Only a refusal that waiting cannot fix
+            // ends the order.
+            std::string const learned = BotProgression::LearnProfession(bot, SKILL_SKINNING);
+            if (!FindSkinningSpell(bot))
+            {
+                if (learned == "dead" || learned == "combat" || learned == "trade" || learned == "teleport")
+                {
+                    status("waiting to learn Skinning");
+                    return;
+                }
+                sBotMgr->FailGuildGatherOrder(bot->GetGUID(), "noskinning"); // gatherOrder dangles from here on
+                return;
+            }
+            BotProgression::GrantProfessionTools(bot);
         }
         // A skinning cast in flight finishes before any walk could cancel it.
         if (hunting && !state.huntSkinGuid.IsEmpty())
@@ -5003,6 +5036,14 @@ void UpdateSoloWorld(Player* bot, uint32 diff, BotAIState& state)
             }
             state.gatherTravelBestDist = 0.0f;
             state.gatherTravelNoGainMs = 0;
+        }
+        if (hunting && sBotMgr->HuntSpotUnproductive(botGuid))
+        {
+            // Twenty loot windows here and none had the item: these creatures drop another tier.
+            state.gatherOrderStallMs = 0;
+            status("nothing here drops it - trying another spot");
+            sBotMgr->RetryGuildGatherLocation(botGuid); // may end the order (gatherOrder dangles)
+            return;
         }
         if (hunting)
         {
