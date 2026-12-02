@@ -153,8 +153,24 @@ namespace BotAI
     // Returns the bot's effective role (manual override if set, else auto-detected).
     BotRole GetRole(ObjectGuid botGuid);
 
-    // Evaluates and scores an item for a bot based on role and class stat affinity.
-    float ScoreItemForBot(Player* bot, ItemTemplate const* proto, BotRole role);
+    // The random enchantment an item instance or a loot roll carries: a property id (> 0) or a suffix id (< 0)
+    // with its suffix factor. Green "of the Monkey" style items keep all their stats here, not in the template.
+    struct RandomEnchant
+    {
+        int32 propertyId = 0;
+        uint32 suffixFactor = 0;
+    };
+    RandomEnchant RandomEnchantOf(Item const* item);
+
+    // Evaluates and scores an item for a bot based on role and the main stat of its class and specialization,
+    // counting the stats of `random` alongside the template's own.
+    float ScoreItemForBot(Player* bot, ItemTemplate const* proto, BotRole role, RandomEnchant random = {});
+
+    // The main stat ScoreItemForBot weighs fully for this bot ("class guess" for a class without spec models).
+    char const* MainStatName(Player* bot, BotRole role);
+
+    // ScoreItemForBot for an item instance: its scaled template and its random enchantment.
+    float ScoreItemInstance(Player* bot, Item const* item, BotRole role);
 
     // Whether a loot-roll item would replace what the bot wears: it can equip it now or within
     // CoaBots.Loot.NeedLevelsAhead levels, it suits its gear preference,
@@ -168,7 +184,8 @@ namespace BotAI
         float score = 0.0f;
         float worn = 0.0f;
     };
-    bool IsLootUpgrade(Player* bot, ItemTemplate const* proto, LootVerdict* verdict = nullptr);
+    bool IsLootUpgrade(Player* bot, ItemTemplate const* proto, LootVerdict* verdict = nullptr,
+        RandomEnchant random = {});
 
     // Bag items the bot keeps as saved upgrades: per equipment slot only the best-scoring loot upgrade, two for the
     // paired ring and trinket slots. Every other held upgrade is surplus and is sold like superseded gear.
@@ -178,7 +195,8 @@ namespace BotAI
 
     // A loot upgrade that would also outrank the upgrades already saved for its slot, so winning it does not just
     // add a surplus piece to the bags.
-    bool IsWantedUpgrade(Player* bot, ItemTemplate const* proto, LootVerdict* verdict = nullptr);
+    bool IsWantedUpgrade(Player* bot, ItemTemplate const* proto, LootVerdict* verdict = nullptr,
+        RandomEnchant random = {});
 
     // The weapon part of ScoreItemForBot on its own: points for weapons (and an off-hand weapon where a
     // learned spell needs one) that the bot's learned Ascension kit can use, minus points for weapons that

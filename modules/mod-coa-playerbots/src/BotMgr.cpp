@@ -5796,15 +5796,19 @@ void BotMgr::Update(uint32 diff)
                     verdict.reason = "Need on upgrades is off";
                 else if (!needOffered)
                     verdict.reason = "the roll offers no Need";
-                bool const upgrade = _lootNeedOnUpgrades && needOffered && BotAI::IsWantedUpgrade(bot, proto, &verdict);
+                bool const upgrade = _lootNeedOnUpgrades && needOffered && BotAI::IsWantedUpgrade(bot, proto, &verdict,
+                    { roll->itemRandomPropId, roll->itemRandomSuffix });
                 BotGearPolicy::LootRoll const choice = BotGearPolicy::ChooseLootRoll(
                     _lootNeedOnUpgrades, needOffered, upgrade, MatchesGearPreference(bot, roll->itemid));
                 char const* const label = choice == BotGearPolicy::LootRoll::Need ? "Need" :
                     choice == BotGearPolicy::LootRoll::Greed ? "Greed" : "Pass";
                 LOG_INFO("module.coa-playerbots.loot",
-                    "Loot roll: '{}' (level {}) rolls {} on item {} ilvl {} req {}: {} (score {:.1f}, worn {:.1f}).",
-                    bot->GetName(), uint32(bot->GetLevel()), label, roll->itemid, proto ? proto->ItemLevel : 0,
-                    proto ? proto->RequiredLevel : 0, verdict.reason, verdict.score, verdict.worn);
+                    "Loot roll: '{}' (level {}, class {}, main stat {}) rolls {} on item {} ilvl {} req {} "
+                    "random {}: {} (score {:.1f}, worn {:.1f}).",
+                    bot->GetName(), uint32(bot->GetLevel()), uint32(bot->getClass()),
+                    BotAI::MainStatName(bot, BotAI::GetRole(bot->GetGUID())), label, roll->itemid,
+                    proto ? proto->ItemLevel : 0, proto ? proto->RequiredLevel : 0, roll->itemRandomPropId,
+                    verdict.reason, verdict.score, verdict.worn);
                 DoRollVote(session, roll, choice == BotGearPolicy::LootRoll::Need ? ROLL_NEED :
                     choice == BotGearPolicy::LootRoll::Greed ? ROLL_GREED : ROLL_PASS);
             }
