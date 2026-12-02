@@ -2237,3 +2237,286 @@ namespace BotMaintenance
         return CleanBags(bot, force, allowDestroy, vendor, tellPlayer);
     }
 }
+
+namespace
+{
+    char const* const KEEP_BAG_WITH_ITEMS = "bag with items inside";
+    char const* const KEEP_REFUNDABLE = "refundable purchase";
+    char const* const KEEP_HEARTHSTONE = "hearthstone";
+    char const* const KEEP_ARCHIVED = "saved gear";
+    char const* const KEEP_PROTECTED = "protected item";
+    char const* const KEEP_GATHER_ORDER = "gather order material";
+    char const* const KEEP_CRAFT_ORDER = "crafting order material";
+    char const* const KEEP_BOUGHT = "bought for an order";
+    char const* const KEEP_TOOL = "profession tool it uses";
+    char const* const KEEP_QUEST = "needed for a quest";
+    char const* const KEEP_KEY = "key";
+    char const* const KEEP_AMMO = "ammo";
+    char const* const KEEP_REAGENT = "spell reagent";
+    char const* const KEEP_BAG_UPGRADE = "bigger bag to equip";
+    char const* const KEEP_SPECIAL_BAG = "special bag it can use";
+    char const* const KEEP_FOOD = "food or drink it eats";
+    char const* const KEEP_CONSUMABLE = "potion or consumable it uses";
+    char const* const KEEP_RECIPE = "recipe it can still learn";
+    char const* const KEEP_EPIC = "epic or better gear";
+    char const* const KEEP_UPGRADE = "gear upgrade";
+    char const* const KEEP_UPCOMING = "gear upgrade once it levels up";
+    char const* const KEEP_NO_PRICE = "has no vendor price";
+    char const* const KEEP_UNSELLABLE = "the vendor refuses it";
+
+    bool IsQuestBound(Player* bot, ItemTemplate const* proto)
+    {
+        return proto->Class == ITEM_CLASS_QUEST || proto->StartQuest || proto->Bonding == BIND_QUEST_ITEM
+            || proto->Bonding == BIND_QUEST_ITEM1 || bot->HasQuestForItem(proto->ItemId, 0, true);
+    }
+
+    char const* GearKeepReason(Player* bot, Item const* item, GearPlan const& gear)
+    {
+        ItemTemplate const* proto = BotGear::Effective(item);
+        if (!proto)
+            return nullptr;
+        if (proto->Quality >= ITEM_QUALITY_EPIC)
+            return KEEP_EPIC;
+        if (gear.sell.count(item->GetGUID()))
+            return nullptr;
+        uint8 const eslot = bot->FindEquipSlot(proto, NULL_SLOT, true);
+        if (eslot == NULL_SLOT)
+            return nullptr;
+        if (proto->RequiredLevel > bot->GetLevel())
+            return KEEP_UPCOMING;
+        Item* current = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, eslot);
+        if (!current)
+            return KEEP_UPGRADE;
+        BotRole const role = BotAI::GetRole(bot->GetGUID());
+        if (BotAI::ScoreItemInstance(bot, item, role) > BotAI::ScoreItemInstance(bot, current, role) * 1.05f)
+            return KEEP_UPGRADE;
+        return nullptr;
+    }
+
+    char const* KeepReason(Player* bot, Item* item, ToolPlan const& tools, GearPlan const& gear, uint32 orderItem)
+    {
+        ItemTemplate const* proto = item->GetTemplate();
+        uint32 const entry = proto->ItemId;
+        if (item->IsNotEmptyBag())
+            return KEEP_BAG_WITH_ITEMS;
+        if (item->IsRefundable())
+            return KEEP_REFUNDABLE;
+        if (entry == HEARTHSTONE_ENTRY)
+            return KEEP_HEARTHSTONE;
+        if (BotGear::Archived(item))
+            return KEEP_ARCHIVED;
+        if (BotEconomy::IsProtectedItem(entry))
+            return KEEP_PROTECTED;
+        if (orderItem && entry == orderItem)
+            return KEEP_GATHER_ORDER;
+        if (BotEconomy::IsReservedReagent(bot, entry))
+            return KEEP_CRAFT_ORDER;
+        if (BotEconomy::IsReservedItem(bot, item))
+            return KEEP_BOUGHT;
+        if (tools.keep.count(item->GetGUID()))
+            return KEEP_TOOL;
+        if (tools.sell.count(item->GetGUID()))
+            return nullptr;
+        if (IsQuestBound(bot, proto))
+            return StaleQuestItem(bot, proto) ? nullptr : KEEP_QUEST;
+
+        switch (proto->Class)
+        {
+            case ITEM_CLASS_KEY:
+                return KEEP_KEY;
+            case ITEM_CLASS_PROJECTILE:
+                return KEEP_AMMO;
+            case ITEM_CLASS_REAGENT:
+                return KEEP_REAGENT;
+            case ITEM_CLASS_CONTAINER:
+            case ITEM_CLASS_QUIVER:
+            {
+                if (IsGeneralBagProto(proto))
+                {
+                    uint8 weakSlot = NULL_SLOT;
+                    uint32 weakSize = 0;
+                    EquippedGeneralBagSlots(bot, &weakSlot, &weakSize, nullptr);
+                    if (FirstEmptyBagSlot(bot) != NULL_SLOT || (weakSlot != NULL_SLOT && proto->ContainerSlots > weakSize))
+                        return KEEP_BAG_UPGRADE;
+                    return nullptr;
+                }
+                return BotCanUseSpecialBag(bot, proto) ? KEEP_SPECIAL_BAG : nullptr;
+            }
+            case ITEM_CLASS_CONSUMABLE:
+                if (proto->RequiredLevel > bot->GetLevel())
+                    return nullptr;
+                return BotEconomy::IsEatenSupply(proto) ? KEEP_FOOD : KEEP_CONSUMABLE;
+            case ITEM_CLASS_RECIPE:
+            {
+                if (proto->RequiredSkill && !bot->HasSkill(proto->RequiredSkill))
+                    return nullptr;
+                for (uint8 i = 0; i < MAX_ITEM_PROTO_SPELLS; ++i)
+                    if (proto->Spells[i].SpellId && bot->HasSpell(proto->Spells[i].SpellId))
+                        return nullptr;
+                return KEEP_RECIPE;
+            }
+            case ITEM_CLASS_ARMOR:
+            case ITEM_CLASS_WEAPON:
+                return GearKeepReason(bot, item, gear);
+            default:
+                return nullptr;
+        }
+    }
+
+    void AddKept(BotMaintenance::ForceClearResult& result, uint32 entry, uint32 count, char const* reason)
+    {
+        for (BotMaintenance::KeptStack& kept : result.kept)
+            if (kept.entry == entry && kept.reason == reason)
+            {
+                kept.count += count;
+                return;
+            }
+        result.kept.push_back({ entry, count, reason });
+    }
+
+    void ReportForceClear(Player* tellPlayer, Player* bot, BotMaintenance::ForceClearResult const& result)
+    {
+        if (!tellPlayer)
+            return;
+        if (result.busy)
+        {
+            SendAltBots(tellPlayer, Acore::StringFormat(
+                "{} can't clear its bags right now (dead, fighting, trading, looting or teleporting).", bot->GetName()));
+            return;
+        }
+        std::string summary = result.stacksSold
+            ? Acore::StringFormat("{} cleared its bags: sold {} stack(s) for {}", bot->GetName(), result.stacksSold,
+                FormatCopperLocal(result.copperEarned))
+            : Acore::StringFormat("{} cleared its bags: nothing to sell", bot->GetName());
+        if (result.stacksDestroyed)
+            summary += Acore::StringFormat(", threw away {} worthless stack(s)", result.stacksDestroyed);
+        summary += Acore::StringFormat(", {} free bag slot(s) now.", CountFreeGeneralSlotsLocal(bot));
+        SendAltBots(tellPlayer, summary);
+        if (result.kept.empty())
+        {
+            SendAltBots(tellPlayer, "  Nothing was kept.");
+            return;
+        }
+        SendAltBots(tellPlayer, Acore::StringFormat("  Kept {} stack(s):", result.kept.size()));
+        std::vector<char const*> reasons;
+        for (BotMaintenance::KeptStack const& kept : result.kept)
+            if (std::find(reasons.begin(), reasons.end(), kept.reason) == reasons.end())
+                reasons.push_back(kept.reason);
+        constexpr size_t LINKS_PER_LINE = 4;
+        for (char const* reason : reasons)
+        {
+            std::string line = Acore::StringFormat("  {}: ", reason);
+            size_t onLine = 0;
+            for (BotMaintenance::KeptStack const& kept : result.kept)
+            {
+                if (kept.reason != reason)
+                    continue;
+                if (onLine == LINKS_PER_LINE)
+                {
+                    SendAltBots(tellPlayer, line);
+                    line = "    ";
+                    onLine = 0;
+                }
+                if (onLine)
+                    line += ", ";
+                line += ItemLink(kept.entry);
+                if (kept.count > 1)
+                    line += Acore::StringFormat(" x{}", kept.count);
+                ++onLine;
+            }
+            SendAltBots(tellPlayer, line);
+        }
+    }
+}
+
+namespace BotMaintenance
+{
+    ForceClearResult ForceClearBags(Player* bot, Player* tellPlayer)
+    {
+        ForceClearResult result;
+        if (!bot)
+            return result;
+        if (!CanActOnBags(bot))
+        {
+            result.busy = true;
+            ReportForceClear(tellPlayer, bot, result);
+            return result;
+        }
+
+        MergeStacks(bot);
+        uint32 upgradeSlots = 0;
+        EquipUpgradeBags(bot, upgradeSlots);
+        EquipBetterGear(bot);
+
+        Creature* vendor = FindAnyVendor(bot, 20.0f);
+        ToolPlan const tools = ClassifyTools(bot);
+        GearPlan const gear = ClassifyGear(bot);
+        std::unordered_map<uint32, uint32> supplySurplus = BotEconomy::SurplusSupplies(bot);
+        uint32 const orderItem = OrderItemOf(bot);
+        bool const live = BotEconomy::IsLive();
+
+        std::vector<Item*> items;
+        CollectInventoryItems(bot, items);
+        for (Item* item : items)
+        {
+            ItemTemplate const* proto = item ? item->GetTemplate() : nullptr;
+            if (!proto)
+                continue;
+            uint32 const entry = item->GetEntry();
+            uint32 const stack = item->GetCount();
+            char const* reason = KeepReason(bot, item, tools, gear, orderItem);
+            uint32 sellCount = stack;
+            if (reason == KEEP_FOOD && proto->SellPrice > 0)
+            {
+                uint32& spare = supplySurplus[entry];
+                sellCount = std::min(stack, spare);
+                spare -= sellCount;
+                if (sellCount < stack)
+                    AddKept(result, entry, stack - sellCount, reason);
+                if (!sellCount)
+                    continue;
+            }
+            else if (reason)
+            {
+                AddKept(result, entry, stack, reason);
+                continue;
+            }
+
+            if (proto->SellPrice == 0)
+            {
+                if (proto->Quality == ITEM_QUALITY_POOR || StaleQuestItem(bot, proto))
+                {
+                    bot->DestroyItem(item->GetBagSlot(), item->GetSlot(), true);
+                    ++result.stacksDestroyed;
+                }
+                else
+                    AddKept(result, entry, stack, KEEP_NO_PRICE);
+                continue;
+            }
+            if (vendor && !sScriptMgr->OnPlayerCanSellItem(bot, item, vendor))
+            {
+                AddKept(result, entry, sellCount, KEEP_UNSELLABLE);
+                continue;
+            }
+
+            uint32 const money = proto->SellPrice * sellCount;
+            bot->ModifyMoney(money);
+            result.copperEarned += money;
+            if (sellCount < stack)
+            {
+                uint32 left = sellCount;
+                bot->DestroyItemCount(item, left, true);
+            }
+            else
+                bot->DestroyItem(item->GetBagSlot(), item->GetSlot(), true);
+            ++result.stacksSold;
+            if (live)
+                BotEconomy::RecordCleanupVendorSale(bot, entry, sellCount, proto->SellPrice, "force-clear");
+        }
+
+        LOG_INFO("module.coa-playerbots", "BotMaintenance: '{}' force-cleared bags: sold {} ({}c), destroyed {}, kept {}.",
+            bot->GetName(), result.stacksSold, result.copperEarned, result.stacksDestroyed, result.kept.size());
+        ReportForceClear(tellPlayer, bot, result);
+        return result;
+    }
+}

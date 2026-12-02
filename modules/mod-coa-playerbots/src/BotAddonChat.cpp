@@ -17,6 +17,7 @@
 #include "BotMovement.h"
 #include "BotEconomy.h"
 #include "BotFormations.h"
+#include "BotMaintenance.h"
 #include "BotMgr.h"
 #include "BotProgression.h"
 #include "Chat.h"
@@ -115,17 +116,40 @@ char const* GearNameBySubclass(GearTypeEntry const* table, std::size_t count, ui
 // player must actually be grouped with it -- never someone else's bot. Both checks fail
 // closed (return nullptr) rather than reporting why, matching the doc's "silently drop"
 // policy -- an addon bug or a stale/renamed bot shouldn't be able to flood chat with errors.
-// AltBots orders that outlive the group (a gather order takes the bot out of it): the sender's
-// own alt, or any bot grouped with the sender.
+// Inventory, gear, professions, spec and orders belong to the bot's owner: a character on a
+// player's account is managed only from that account, and a server bot only by the leader of
+// the group it is in. Combat orders (follow, attack...) stay open to every grouped player.
+bool CanManageBot(Player* commander, Player* bot)
+{
+    if (!bot->GetSession() || !commander->GetSession())
+        return false;
+    uint32 const botAccount = bot->GetSession()->GetAccountId();
+    if (botAccount == commander->GetSession()->GetAccountId())
+        return true;
+    if (!BotMgr::IsBotAccountId(botAccount))
+        return false;
+    Group* group = bot->GetGroup();
+    return group && group == commander->GetGroup() && group->GetLeaderGUID() == commander->GetGUID();
+}
+
+bool IsManagementVerb(std::string const& verb)
+{
+    static char const* const VERBS[] = { "INVENTORY", "CLEARBAGS", "GIVEITEM", "SETROLE", "LEARNSPEC", "SETGEARPREF",
+        "GETGEAR", "GETBAGS", "EQUIP", "UNEQUIP", "UNLOCK", "GETPROFS", "SETPROF" };
+    for (char const* name : VERBS)
+        if (verb == name)
+            return true;
+    return false;
+}
+
+// AltBots orders that outlive the group (a gather order takes the bot out of it): only the bot's
+// owner, as CanManageBot defines it.
 Player* ResolveOwnedOrGroupedBot(Player* commander, ObjectGuid::LowType botGuidLow)
 {
     Player* bot = sBotMgr->FindBotPlayer(botGuidLow);
-    if (!bot || !bot->GetSession() || !commander->GetSession())
+    if (!bot || !CanManageBot(commander, bot))
         return nullptr;
-    if (bot->GetSession()->GetAccountId() == commander->GetSession()->GetAccountId())
-        return bot;
-    Group* botGroup = bot->GetGroup();
-    return botGroup && botGroup == commander->GetGroup() ? bot : nullptr;
+    return bot;
 }
 
 Player* ResolveAuthorizedBot(Player* commander, ObjectGuid::LowType botGuidLow)
@@ -166,6 +190,17 @@ void SendCoaBotReply(Player* recipient, std::string const& body)
     ChatHandler::BuildChatPacket(packet, CHAT_MSG_WHISPER, LANG_ADDON, recipient->GetGUID(), recipient->GetGUID(),
         std::string(PROTOCOL_PREFIX) + body, 0, recipient->GetName(), recipient->GetName(), 0, false);
     recipient->SendDirectMessage(&packet);
+}
+
+void TellNotOwner(Player* commander, Player* bot, std::string const& verb)
+{
+    SendCoaBotReply(commander, "DENIED:" + std::to_string(bot->GetGUID().GetCounter()) + ":" + verb);
+    if (verb.compare(0, 3, "GET") != 0)
+        ChatHandler(commander->GetSession()).PSendSysMessage(
+            "AltBots: {} is not yours to manage. Only its owner (or, for a server bot, the group leader) can change "
+            "its bags, gear, professions or spec.", bot->GetName());
+    LOG_INFO("module.coa-playerbots", "BotAddonChat: '{}' -> {} on '{}' refused: not the owner.", commander->GetName(),
+        verb, bot->GetName());
 }
 
 // Free text (quest titles, objective names) goes last on its reply line so the client can take
@@ -1128,6 +1163,12 @@ void HandleCoaBotMessage(Player* commander, std::string const& body)
         commander->GetName(), bot->GetName(), verb,
         parts.size() >= 3 ? " arg='" : "", parts.size() >= 3 ? parts[2] + "'" : "");
 
+    if (IsManagementVerb(verb) && !CanManageBot(commander, bot))
+    {
+        TellNotOwner(commander, bot, verb);
+        return;
+    }
+
     if (verb == "FOLLOW")
         BotAI::SetManualCommand(bot->GetGUID(), BotManualCommand::Follow);
     else if (verb == "STAY")
@@ -1203,6 +1244,15 @@ void HandleCoaBotMessage(Player* commander, std::string const& body)
             std::to_string(result.copperEarned) + ":" + std::to_string(result.stacksSold) + ":" +
             std::to_string(result.stacksDestroyed));
         ChatHandler(commander->GetSession()).SendSysMessage(BotAI::DescribeInventorySweep(bot, result));
+    }
+    else if (verb == "CLEARBAGS")
+    {
+        // CLEARBAGS:<botGuidLow> -- sell everything the bot does not need, no vendor required, and tell
+        // the sender in chat what was kept and why. Replies CLEARBAGS:<guid>:<ok|busy>:<copper>:<sold>:<destroyed>:<kept>.
+        BotMaintenance::ForceClearResult const result = BotMaintenance::ForceClearBags(bot, commander);
+        SendCoaBotReply(commander, "CLEARBAGS:" + std::to_string(botGuidLow) + ":" + (result.busy ? "busy" : "ok") + ":" +
+            std::to_string(result.copperEarned) + ":" + std::to_string(result.stacksSold) + ":" +
+            std::to_string(result.stacksDestroyed) + ":" + std::to_string(result.kept.size()));
     }
     else if (verb == "SETROLE" && parts.size() >= 3)
         sBotMgr->SetRole(botGuidLow, parts[2], nullptr);

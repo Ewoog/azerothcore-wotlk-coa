@@ -119,6 +119,28 @@ namespace BotMaintenance
 
     // CleanBags after looking for a vendor within `yards` of the bot.
     BagCleanupResult CleanBagsAround(Player* bot, bool force, bool allowDestroy, float yards, Player* tellPlayer);
+
+    struct KeptStack
+    {
+        uint32 entry = 0;
+        uint32 count = 0;
+        char const* reason = "";
+    };
+
+    struct ForceClearResult
+    {
+        bool busy = false;
+        uint32 stacksSold = 0;
+        uint32 stacksDestroyed = 0;
+        uint32 copperEarned = 0;
+        std::vector<KeptStack> kept;
+    };
+
+    // The owner's "clear bags" order: sells every bag item at its vendor price (no vendor needed),
+    // destroys worthless greys and finished quest items, and keeps what the bot still needs (quest
+    // items, order materials, tools, upgrades, bags, food it eats...). tellPlayer is told in chat
+    // what was kept and why.
+    ForceClearResult ForceClearBags(Player* bot, Player* tellPlayer);
 }
 
 #endif // COA_PLAYERBOTS_BOT_MAINTENANCE_H

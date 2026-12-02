@@ -14,7 +14,9 @@
 -- Quests tab: each bot's quest log, an All bots view that shows who is missing which
 -- quest, a filter, and Share quests (SHAREQUESTS) and Sync quests (SYNCQUESTS) for your own alts.
 -- Party tab: inspect, role, spec, gear preferences, professions, equipped gear
--- and bags of grouped bots (COABOT GETGEAR/GETBAGS/EQUIP/UNEQUIP/GETPROFS/SETPROF).
+-- and bags of grouped bots (COABOT GETGEAR/GETBAGS/EQUIP/UNEQUIP/GETPROFS/SETPROF), and Clear bags
+-- (CLEARBAGS) that sells all a bot doesn't need. The server only lets a bot's owner do this (DENIED).
+-- A draggable launcher button opens the window (/alt button hides it).
 -- Item tooltips: the auction house seller's price range, the cheapest listing and the price
 -- the goblin buys listings out under (COAAH PRICE).
 -- It only sends .botcmd chat commands, COABOT and COAAH addon messages to yourself
@@ -567,6 +569,22 @@ local function HandleIncoming(body)
         SetStatus(who .. " sold " .. sold .. " stack(s) for " .. FormatCopper(copper) .. ".")
         if RequestGearAndBags then RequestGearAndBags(guid, "Cleaning bags finished.") end
 
+    elseif verb == "CLEARBAGS" and guid then
+        local who = selectedPartyGuid == guid and selectedPartyName or ("guid " .. guid)
+        if parts[3] == "busy" then
+            SetStatus(who .. " can't clear its bags right now.")
+        else
+            SetStatus(who .. " sold " .. (tonumber(parts[5]) or 0) .. " stack(s) for "
+                .. FormatCopper(tonumber(parts[4]) or 0) .. " and kept " .. (tonumber(parts[7]) or 0) .. ". See chat.")
+            if RequestGearAndBags then RequestGearAndBags(guid) end
+        end
+
+    elseif verb == "DENIED" and guid then
+        bagsRefreshing[guid] = nil
+        local who = selectedPartyGuid == guid and selectedPartyName or "That bot"
+        SetStatus(who .. " belongs to another player, so only they can manage it.")
+        if UpdateBagHeader then UpdateBagHeader() end
+
     elseif (verb == "EQUIPRESULT" or verb == "UNEQUIPRESULT") and guid then
         local status, token = parts[3], parts[4]
         local who = selectedPartyName or ("guid " .. guid)
@@ -906,7 +924,7 @@ local function Despawn(name)
     Queue({ gm = ".botcmd despawn " .. low }); spawned[name] = nil
 end
 
-local win, popup, minimapBtn, quickBar
+local win, popup, minimapBtn, quickBar, launcher
 local ui = {}
 
 local WIN_W, WIN_H = 720, 580
@@ -1370,7 +1388,7 @@ end
 
 -- Every order button (Commands tab tiles, quick bar, key bindings) uses this list.
 local ORDER_ACTIONS = {
-    { verb = "follow", icon = "Interface\\Icons\\Ability_Hunter_Pet_Follow", label = "Follow",
+    { verb = "follow", icon = "Interface\\Icons\\Ability_Tracking", label = "Follow",
         tip = "Follow you." },
     { verb = "stay", icon = "Interface\\Icons\\Spell_Nature_TimeStop", label = "Stay",
         tip = "Hold position." },
@@ -1525,8 +1543,7 @@ function W.CreateMinimapButton()
             SetQuickBarShown(not W.GetQuickBarShown())
             return
         end
-        EnsureWindow()
-        if win:IsShown() then win:Hide() else win:Show(); ShowTab(ui.activeTab or "alts") end
+        W.ToggleWindow()
     end)
     b:SetScript("OnEnter", function(self)
         W.Tip(self, "AltBots", "Left-click: open the window.\nRight-click: show or hide the quick bar.\nDrag: move this button."
@@ -1550,6 +1567,62 @@ function W.SetMinimapShown(shown)
     elseif minimapBtn then
         minimapBtn:Hide()
     end
+end
+
+function W.ToggleWindow()
+    EnsureWindow()
+    if win:IsShown() then win:Hide() else win:Show(); ShowTab(ui.activeTab or "alts") end
+end
+
+function W.CreateLauncher()
+    if launcher then return end
+    local b = CreateFrame("Button", "AltBotsLauncher", UIParent)
+    b:SetWidth(40); b:SetHeight(40)
+    W.Skin(b, C.window, C.accent)
+    b:SetFrameStrata("MEDIUM")
+    b:SetMovable(true)
+    b:SetClampedToScreen(true)
+    W.RestorePosition(b, "launcherPos", { "CENTER", "CENTER", -320, -140 })
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", 3, -3)
+    icon:SetPoint("BOTTOMRIGHT", -3, 3)
+    icon:SetTexture("Interface\\Icons\\INV_Misc_GroupNeedMore")
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    W.AddHover(b, 0.15)
+    b:RegisterForDrag("LeftButton")
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnDragStart", function(self)
+        GameTooltip:Hide()
+        self:StartMoving()
+    end)
+    b:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        W.SavePosition(self, "launcherPos")
+    end)
+    b:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then
+            SetQuickBarShown(not W.GetQuickBarShown())
+        else
+            W.ToggleWindow()
+        end
+    end)
+    b:SetScript("OnEnter", function(self)
+        W.Tip(self, "AltBots", "Left-click: open the window.\nRight-click: show or hide the quick bar.\n"
+            .. "Drag: move this button anywhere.\n/alt button hides or shows it.")
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    launcher = b
+    if AltBotsDB.launcherHidden then b:Hide() else b:Show() end
+end
+
+function W.GetLauncherShown()
+    return not AltBotsDB.launcherHidden
+end
+
+function W.SetLauncherShown(shown)
+    AltBotsDB.launcherHidden = not shown or nil
+    W.CreateLauncher()
+    if shown then launcher:Show() else launcher:Hide() end
 end
 
 -- Widget pools live under the window and are never reparented to nil.
@@ -2274,6 +2347,18 @@ EnsureWindow = function()
         end
     end)
 
+    ui.clearBagsBtn = W.MakeTextBtn(ui.detail, 80, 20, "Clear bags")
+    W.HookTip(ui.clearBagsBtn, "Clear bags", "Sell everything this bot does not need, right where it stands. "
+        .. "It keeps quest items, order materials, tools, upgrades, bags and food it eats, and tells you in chat "
+        .. "what it kept and why.")
+    ui.clearBagsBtn:SetScript("OnClick", function()
+        if selectedPartyGuid then
+            W.ConfirmClearBags(selectedPartyName, selectedPartyGuid)
+        else
+            SetStatus("Select a party member first.")
+        end
+    end)
+
     ui.refreshAllBtn = W.MakeTextBtn(ui.detail, 80, 20, "Refresh all")
     W.HookTip(ui.refreshAllBtn, "Refresh all", "Ask every grouped bot for a fresh bag and equipment list.")
     ui.refreshAllBtn:SetScript("OnClick", RequestAllPartyBags)
@@ -2400,7 +2485,9 @@ EnsureWindow = function()
         ui.refreshAllBtn:SetPoint("TOPRIGHT", -4, y + 4)
         ui.refreshBtn:ClearAllPoints()
         ui.refreshBtn:SetPoint("RIGHT", ui.refreshAllBtn, "LEFT", -4, 0)
-        placeHeader(ui.bagHeader, ui.bagRule, ui.refreshBtn)
+        ui.clearBagsBtn:ClearAllPoints()
+        ui.clearBagsBtn:SetPoint("RIGHT", ui.refreshBtn, "LEFT", -4, 0)
+        placeHeader(ui.bagHeader, ui.bagRule, ui.clearBagsBtn)
         y = y - 22
         ui.bagsScroll:ClearAllPoints()
         ui.bagsScroll:SetPoint("TOPLEFT", 0, y)
@@ -3153,6 +3240,20 @@ function W.MakeProfBtn(parent)
     b.bar:SetStatusBarColor(C.accent[1], C.accent[2], C.accent[3])
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return b
+end
+
+function W.ConfirmClearBags(name, guid)
+    StaticPopupDialogs["ALTBOTS_CLEAR_BAGS"] = {
+        text = "Clear " .. (name or "this bot") .. "'s bags?\nEverything it does not need is sold now, even away "
+            .. "from a vendor. Chat lists what it kept and why.",
+        button1 = YES, button2 = NO,
+        OnAccept = function()
+            SendBot("CLEARBAGS", guid)
+            SetStatus("Clearing " .. (name or "bot") .. "'s bags...")
+        end,
+        timeout = 0, whileDead = 1, hideOnEscape = 1, preferredIndex = 3,
+    }
+    StaticPopup_Show("ALTBOTS_CLEAR_BAGS")
 end
 
 function W.ConfirmUnlearnProfession(name, profName, guid, skillId)
@@ -4415,6 +4516,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
     elseif event == "PLAYER_ENTERING_WORLD" then
         RegisterSelf()
         W.CreateMinimapButton()
+        W.CreateLauncher()
         if W.GetQuickBarShown() then SetQuickBarShown(true) end
         if not syncScheduled then
             syncScheduled = true
@@ -4462,7 +4564,8 @@ local USAGE = "/alt  open window | /alt invite|solo|despawn <name> | /alt list |
     .. " | /alt syncquests"
     .. " | /alt add <name> <guid> | /alt remove <name> | /alt clear"
     .. " | /alt follow|stay|attack|stopattack|pull|collect <name|all> | /alt farm <name|all> [radius] | /alt farmstop <name|all>"
-    .. " | /alt inventory <name|all> | /alt bar | /alt scale <0.6-1.5> | /alt reset | /alt minimap"
+    .. " | /alt inventory <name|all> | /alt clearbags <name> | /alt bar | /alt button | /alt scale <0.6-1.5>"
+    .. " | /alt reset | /alt minimap"
 
 -- Key bindings (Bindings.xml) call these.
 BINDING_HEADER_ALTBOTS = "AltBots"
@@ -4580,11 +4683,19 @@ SlashCmdList["ALTBOTS"] = function(msg)
         W.ApplyScale()
         Print("Window scale set to " .. v .. ".")
     elseif cmd == "reset" then
-        AltBotsDB.winPos, AltBotsDB.quickBarPos, AltBotsDB.scale = nil, nil, nil
+        AltBotsDB.winPos, AltBotsDB.quickBarPos, AltBotsDB.launcherPos, AltBotsDB.scale = nil, nil, nil, nil
         if win then W.RestorePosition(win, "winPos", { "CENTER", "CENTER", 0, 0 }) end
         if quickBar then W.RestorePosition(quickBar, "quickBarPos", { "BOTTOM", "BOTTOM", 0, 160 }) end
+        if launcher then W.RestorePosition(launcher, "launcherPos", { "CENTER", "CENTER", -320, -140 }) end
         W.ApplyScale()
-        Print("Window position, quick bar position and scale reset.")
+        Print("Window, quick bar and launcher button positions and scale reset.")
+    elseif cmd == "button" or cmd == "launcher" then
+        W.SetLauncherShown(not W.GetLauncherShown())
+        Print(W.GetLauncherShown() and "Launcher button shown. Drag it to move it." or "Launcher button hidden. /alt button shows it again.")
+    elseif cmd == "clearbags" then
+        local n = ResolveAlt(arg)
+        if n and AltGuid(n) then W.ConfirmClearBags(n, AltGuid(n))
+        else Print("Usage: /alt clearbags <name> (one of your alts)") end
     elseif cmd == "minimap" then
         W.SetMinimapShown(not W.GetMinimapShown())
         Print(W.GetMinimapShown() and "Minimap button shown." or "Minimap button hidden.")
