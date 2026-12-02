@@ -192,6 +192,99 @@ void SendCoaBotReply(Player* recipient, std::string const& body)
     recipient->SendDirectMessage(&packet);
 }
 
+// UNSTUCK:<botGuidLow|0> -- AltBots' Summon and unstuck: every bot in the sender's group (or the
+// one named) that the sender may manage drops its AI memory (BotAI::ResetMemory) and teleports
+// straight to the sender, in or out of combat. A dead bot only gets the reset: a ghost pulled away
+// from its corpse could not resurrect. Replies UNSTUCK:<summoned>:<reset>:<denied>, or
+// UNSTUCK:refused:<nogroup|dead|flying>, and lists the bots in chat.
+void HandleUnstuck(Player* commander, ObjectGuid::LowType onlyGuid)
+{
+    Group* group = commander->GetGroup();
+    char const* refusal = !group ? "nogroup"
+        : !commander->IsAlive() || commander->HasPlayerFlag(PLAYER_FLAGS_GHOST) ? "dead"
+        : commander->IsInFlight() ? "flying" : nullptr;
+    if (refusal)
+    {
+        SendCoaBotReply(commander, std::string("UNSTUCK:refused:") + refusal);
+        return;
+    }
+
+    bool const commanderFighting = commander->IsInCombat();
+    std::vector<std::string> summoned, resetOnly, denied;
+    for (GroupReference* itr = group->GetFirstMember(); itr != nullptr; itr = itr->next())
+    {
+        Player* bot = itr->GetSource();
+        if (!bot || bot == commander || !bot->IsInWorld() || !sBotMgr->FindBotPlayer(bot->GetGUID().GetCounter()))
+            continue;
+        if (onlyGuid && bot->GetGUID().GetCounter() != onlyGuid)
+            continue;
+        if (!CanManageBot(commander, bot))
+        {
+            denied.push_back(bot->GetName());
+            continue;
+        }
+
+        BotAI::ResetMemory(bot->GetGUID());
+        if (!bot->IsAlive())
+        {
+            resetOnly.push_back(bot->GetName() + " (dead)");
+            continue;
+        }
+
+        bool const sameMap = bot->GetMap() == commander->GetMap();
+        if (bot->IsBeingTeleported() || bot->IsInFlight() ||
+            ((bot->InBattleground() || commander->InBattleground()) && !sameMap))
+        {
+            resetOnly.push_back(bot->GetName() + " (can't teleport now)");
+            continue;
+        }
+
+        bot->InterruptNonMeleeSpells(false);
+        if (bot->GetVehicle())
+            bot->ExitVehicle();
+        if (!commanderFighting)
+            bot->CombatStop(true);
+        bot->StopMoving();
+        bot->GetMotionMaster()->Clear();
+        bot->SetTarget(ObjectGuid::Empty);
+
+        if (sameMap && bot->GetDistance(commander) < 3.0f)
+        {
+            resetOnly.push_back(bot->GetName() + " (already here)");
+            continue;
+        }
+        if (!bot->TeleportTo(commander->GetWorldLocation()))
+        {
+            resetOnly.push_back(bot->GetName() + " (teleport failed)");
+            continue;
+        }
+        sBotMgr->QueueTeleportAck(bot->GetSession());
+        summoned.push_back(bot->GetName());
+    }
+
+    LOG_INFO("module.coa-playerbots", "BotAddonChat: '{}' -> UNSTUCK {}: summoned {}, reset only {}, denied {}.",
+        commander->GetName(), onlyGuid, summoned.size(), resetOnly.size(), denied.size());
+    SendCoaBotReply(commander, "UNSTUCK:" + std::to_string(summoned.size()) + ":" +
+        std::to_string(summoned.size() + resetOnly.size()) + ":" + std::to_string(denied.size()));
+
+    auto join = [](std::vector<std::string> const& names)
+    {
+        std::string out;
+        for (std::string const& name : names)
+            out += (out.empty() ? "" : ", ") + name;
+        return out;
+    };
+    ChatHandler chat(commander->GetSession());
+    if (summoned.empty() && resetOnly.empty() && denied.empty())
+        chat.SendSysMessage("AltBots: no bots in your group to summon.");
+    if (!summoned.empty())
+        chat.PSendSysMessage("AltBots: summoned and reset {}.", join(summoned));
+    if (!resetOnly.empty())
+        chat.PSendSysMessage("AltBots: reset without a summon: {}.", join(resetOnly));
+    if (!denied.empty())
+        chat.PSendSysMessage("AltBots: not yours to manage, left alone: {}.", join(denied));
+}
+
 void TellNotOwner(Player* commander, Player* bot, std::string const& verb)
 {
     SendCoaBotReply(commander, "DENIED:" + std::to_string(bot->GetGUID().GetCounter()) + ":" + verb);
@@ -901,6 +994,12 @@ void HandleCoaBotMessage(Player* commander, std::string const& body)
     {
         LOG_INFO("module.coa-playerbots", "BotAddonChat: '{}' -> TELEPORT.", commander->GetName());
         sBotMgr->TeleportBotsToPlayer(commander, nullptr);
+        return;
+    }
+
+    if (verb == "UNSTUCK")
+    {
+        HandleUnstuck(commander, parts.size() >= 2 ? std::strtoul(parts[1].c_str(), nullptr, 10) : 0);
         return;
     }
 

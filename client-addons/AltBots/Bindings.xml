@@ -26,4 +26,7 @@
   <Binding name="ALTBOTS_SHARE">
     AltBots_Share()
   </Binding>
+  <Binding name="ALTBOTS_UNSTUCK">
+    AltBots_Order("unstuck")
+  </Binding>
 </Bindings>

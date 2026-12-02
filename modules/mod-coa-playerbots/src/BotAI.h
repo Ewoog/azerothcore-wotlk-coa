@@ -143,6 +143,11 @@ namespace BotAI
     // repeated spawn/despawn cycles.
     void Forget(ObjectGuid botGuid);
 
+    // Forget() for a bot that stays logged in (AltBots' Summon and unstuck): drops every task,
+    // movement plan, combat memory and order the bot is holding, but keeps what its owner set by
+    // hand -- a role override, locked equipment slots and suspension.
+    void ResetMemory(ObjectGuid botGuid);
+
     // Manually assigns (or reassigns) a bot's role, overriding auto-detection.
     void SetRole(ObjectGuid botGuid, BotRole role);
 

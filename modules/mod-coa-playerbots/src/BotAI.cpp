@@ -7508,6 +7508,30 @@ void Forget(ObjectGuid botGuid)
     WorldBrain::Forget(botGuid);
 }
 
+void ResetMemory(ObjectGuid botGuid)
+{
+    bool roleOverride = false;
+    BotRole role = BotRole::Dps;
+    uint32 equipLocks = 0;
+    bool suspended = false;
+    if (auto itr = states.find(botGuid); itr != states.end())
+    {
+        roleOverride = itr->second.manualRoleOverride;
+        role = itr->second.role;
+        equipLocks = itr->second.manualEquipLockMask;
+        suspended = itr->second.suspended;
+    }
+    Forget(botGuid);
+    BotAIState& state = states[botGuid];
+    if (roleOverride)
+    {
+        state.role = role;
+        state.manualRoleOverride = true;
+    }
+    state.manualEquipLockMask = equipLocks;
+    state.suspended = suspended;
+}
+
 bool IsQuestOnlyGameObjectLoot(uint32 lootId)
 {
     return _questOnlyGameObjectLoot.count(lootId) != 0;

@@ -17,6 +17,8 @@
 -- and bags of grouped bots (COABOT GETGEAR/GETBAGS/EQUIP/UNEQUIP/GETPROFS/SETPROF), and Clear bags
 -- (CLEARBAGS) that sells all a bot doesn't need. The server only lets a bot's owner do this (DENIED).
 -- A draggable launcher button opens the window (/alt button hides it).
+-- Summon and unstuck (UNSTUCK): every bot in your group that is yours to manage drops its AI memory
+-- and teleports straight to you (Commands tab, quick bar, key binding, /alt unstuck).
 -- Item tooltips: the auction house seller's price range, the cheapest listing and the price
 -- the goblin buys listings out under (COAAH PRICE).
 -- It only sends .botcmd chat commands, COABOT and COAAH addon messages to yourself
@@ -579,6 +581,17 @@ local function HandleIncoming(body)
             if RequestGearAndBags then RequestGearAndBags(guid) end
         end
 
+    elseif verb == "UNSTUCK" then
+        if parts[2] == "refused" then
+            local why = { nogroup = "you are not in a group", dead = "you are dead", flying = "you are on a flight" }
+            SetStatus("Can't summon bots: " .. (why[parts[3]] or "not possible right now") .. ".")
+        else
+            local summoned, reset, denied = tonumber(parts[2]) or 0, tonumber(parts[3]) or 0, tonumber(parts[4]) or 0
+            local msg = "Summoned " .. summoned .. " bot" .. (summoned == 1 and "" or "s") .. ", reset " .. reset .. "."
+            if denied > 0 then msg = msg .. " " .. denied .. " not yours." end
+            SetStatus(msg .. " See chat.")
+        end
+
     elseif verb == "DENIED" and guid then
         bagsRefreshing[guid] = nil
         local who = selectedPartyGuid == guid and selectedPartyName or "That bot"
@@ -819,7 +832,29 @@ local function ScheduleBagRefresh(names)
     delayedRefreshAt = GetTime() + 1.8
 end
 
+local function SummonAndUnstuck(choice)
+    if not (GetNumPartyMembers() > 0 or GetNumRaidMembers() > 0) then
+        Print("You are not in a group.")
+        SetStatus("You are not in a group.")
+        return
+    end
+    if choice and choice ~= ALL_GROUPED then
+        local n = ResolveAlt(choice)
+        local low = n and AltGuid(n)
+        if not low then
+            Print("I don't know '" .. tostring(choice) .. "' yet. Press Sync on the Alts tab, or log into it once.")
+            return
+        end
+        Queue({ addon = "UNSTUCK:" .. low })
+        SetStatus(n .. ": summon and unstuck...")
+        return
+    end
+    Queue({ addon = "UNSTUCK:0" })
+    SetStatus("Summoning and unsticking every bot in your group...")
+end
+
 local function Order(verb, choice, radius)
+    if verb == "unstuck" then SummonAndUnstuck(choice) return end
     if (verb == "pull" or verb == "farm") and not HaveCreatureTarget() then return end
     local targets = OrderTargets(choice)
     if #targets == 0 then return end
@@ -1409,6 +1444,11 @@ local ORDER_ACTIONS = {
         tip = "Sell greys and outgrown whites and greens. Works immediately, or when the bot is near a vendor." },
 }
 
+local UNSTUCK_ACTION = { verb = "unstuck", icon = "Interface\\Icons\\Spell_Shadow_Twilight", label = "Summon + unstuck",
+    tip = "Teleport every bot in your group that is yours to manage straight to you and reset its memory: it drops "
+        .. "whatever it was doing, its path and its fight, then follows you again. Use it when a bot is stuck. "
+        .. "Dead bots only get the reset." }
+
 function W.RunOrder(verb, choice, radius)
     if verb == "farm" then
         Order("farm", choice or ALL_GROUPED, radius or AltBotsDB.farmRadius or 40)
@@ -1449,7 +1489,7 @@ function W.CreateQuickBar()
     local size, gap = 30, 4
     local b = CreateFrame("Frame", "AltBotsQuickBar", UIParent)
     b:SetHeight(size + 10)
-    b:SetWidth(18 + #ORDER_ACTIONS * (size + gap) + 4)
+    b:SetWidth(18 + (#ORDER_ACTIONS + 1) * (size + gap) + 4)
     W.Skin(b, C.window, C.border)
     b:SetFrameStrata("MEDIUM")
     b:SetMovable(true)
@@ -1486,6 +1526,10 @@ function W.CreateQuickBar()
         btn:SetPoint("LEFT", 18 + (i - 1) * (size + gap), 0)
         b.buttons[i] = btn
     end
+    local unstuck = W.MakeIconBtn(b, size, UNSTUCK_ACTION.icon, "Summon and unstuck (every bot in your group)",
+        UNSTUCK_ACTION.tip, function() W.RunOrder("unstuck", ALL_GROUPED) end)
+    unstuck:SetPoint("LEFT", 18 + #ORDER_ACTIONS * (size + gap), 0)
+    b.buttons[#ORDER_ACTIONS + 1] = unstuck
     quickBar = b
     W.ApplyScale()
     b:Hide()
@@ -2053,6 +2097,10 @@ EnsureWindow = function()
     ui.whoBtn:SetPoint("LEFT", whoLbl, "RIGHT", 8, 0)
     W.HookTip(ui.whoBtn, "Who receives the order", "Choose one saved alt, or every known alt currently in your group. "
         .. "Clicking a card below picks that alt too.")
+    ui.unstuckBtn = W.MakeTextBtn(cmd, 140, 24, UNSTUCK_ACTION.label)
+    ui.unstuckBtn:SetPoint("LEFT", ui.whoBtn, "RIGHT", 8, 0)
+    W.HookTip(ui.unstuckBtn, "Summon and unstuck", UNSTUCK_ACTION.tip .. " With one alt picked in 'Send to', only that alt.")
+    ui.unstuckBtn:SetScript("OnClick", function() W.RunOrder("unstuck", ui.orderChoice or ALL_GROUPED) end)
     ui.whoBtn:SetScript("OnClick", function(self)
         local entries = { { text = "All grouped alts", func = function()
             ui.orderChoice = ALL_GROUPED
@@ -4564,7 +4612,7 @@ local USAGE = "/alt  open window | /alt invite|solo|despawn <name> | /alt list |
     .. " | /alt syncquests"
     .. " | /alt add <name> <guid> | /alt remove <name> | /alt clear"
     .. " | /alt follow|stay|attack|stopattack|pull|collect <name|all> | /alt farm <name|all> [radius] | /alt farmstop <name|all>"
-    .. " | /alt inventory <name|all> | /alt clearbags <name> | /alt bar | /alt button | /alt scale <0.6-1.5>"
+    .. " | /alt inventory <name|all> | /alt clearbags <name> | /alt unstuck [name|all] | /alt bar | /alt button | /alt scale <0.6-1.5>"
     .. " | /alt reset | /alt minimap"
 
 -- Key bindings (Bindings.xml) call these.
@@ -4578,6 +4626,7 @@ BINDING_NAME_ALTBOTS_STOPATTACK = "Grouped alts: stop attack"
 BINDING_NAME_ALTBOTS_PULL = "Grouped alts: pull your target"
 BINDING_NAME_ALTBOTS_COLLECT = "Grouped alts: collect the nearest pickup"
 BINDING_NAME_ALTBOTS_SHARE = "Share your quests with grouped alts"
+BINDING_NAME_ALTBOTS_UNSTUCK = "Summon and unstuck every bot in your group"
 
 function AltBots_Toggle() ToggleWindow() end
 function AltBots_ToggleQuickBar() SetQuickBarShown(not W.GetQuickBarShown()) end
@@ -4663,6 +4712,9 @@ SlashCmdList["ALTBOTS"] = function(msg)
         local n = arg:match("^(%S+)$")
         if not n then Print("Usage: /alt " .. cmd .. " <name|all>") return end
         Order(cmd, OrderArg(n))
+    elseif cmd == "unstuck" or cmd == "summon" then
+        local n = arg:match("^(%S+)$")
+        SummonAndUnstuck(n and OrderArg(n) or ALL_GROUPED)
     elseif cmd == "share" or cmd == "sharequests" then
         W.ShareQuestsWithAlts()
         Print("Sharing your quests with your grouped alts...")
