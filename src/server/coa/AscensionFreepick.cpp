@@ -616,6 +616,7 @@ public:
         Reborn = CurrentRealm.WarcraftReborn;
         PickRealm = CurrentRealm;
         PickRealm.ConquestOfAzeroth = PickRealm.ConquestOfAzeroth && !HeroOnCoARealm;
+        PickRealm.HeroLearnsCoATrees = HeroOnCoARealm;
         MysticAltars = ((Classless && !HeroOnCoARealm) || Reborn) &&
             !AscensionWildcard::PlaysWildcard(sConfigMgr->GetOption<std::string>("CoAChallenges.GameModes.Realm", ""));
         if (CurrentRealm.ConquestOfAzeroth)

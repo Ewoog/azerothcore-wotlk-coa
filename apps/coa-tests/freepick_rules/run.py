@@ -105,6 +105,27 @@ int main(int, char** argv)
         heroEntries += ClassAdmits(catalog, row, HERO_CLASS) && Visible(catalog, realm, row);
     Check(heroEntries > 3000, "a live seasonal free-pick realm offers the Hero thousands of entries");
 
+    Realm mixed;
+    mixed.Live = true;
+    mixed.HeroLearnsCoATrees = true;
+    std::size_t coaTreeEntries = 0;
+    std::size_t coaTreeEntriesWithoutOption = 0;
+    bool coaTreesKeepOtherClassesOut = true;
+    for (auto const& [id, row] : catalog.Rows)
+    {
+        auto const type = catalog.ClassTypes.find(row.ClassType);
+        if (type == catalog.ClassTypes.end() || !type->second.ConquestOfAzeroth || !type->second.Class)
+            continue;
+        coaTreeEntries += ClassAdmits(catalog, row, HERO_CLASS, true) && Visible(catalog, mixed, row);
+        coaTreeEntriesWithoutOption += ClassAdmits(catalog, row, HERO_CLASS);
+        std::uint32_t const otherClass = type->second.Class == 12 ? 13 : 12;
+        coaTreesKeepOtherClassesOut = coaTreesKeepOtherClassesOut &&
+            ClassAdmits(catalog, row, type->second.Class, true) && !ClassAdmits(catalog, row, otherClass, true);
+    }
+    Check(coaTreeEntries > 3000, "a Hero on a CoA realm with classless Heroes is offered the CoA class trees");
+    Check(coaTreeEntriesWithoutOption == 0, "without the option a Hero never learns a CoA class tree entry");
+    Check(coaTreesKeepOtherClassesOut, "a CoA class tree still admits only its own CoA class besides the Hero");
+
     Check(Build(catalog, realm, 12).ValidateLearn(PURIFY, nullptr) == LEARN_OK, "Purify is learnable at level 12");
     Check(Build(catalog, realm, 9).ValidateLearn(PURIFY, nullptr) == LEARN_LOW_LEVEL, "Purify is refused at level 9");
     Check(Build(catalog, realm, 12, { { PURIFY, purify->MaxRank() } }).ValidateLearn(PURIFY, nullptr) ==

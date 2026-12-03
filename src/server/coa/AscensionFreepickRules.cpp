@@ -238,11 +238,13 @@ bool Visible(Catalog const& catalog, Realm const& realm, Row const& row)
     return row.Realms[4] && realm.Development;
 }
 
-bool ClassAdmits(Catalog const& catalog, Row const& row, std::uint32_t classId)
+bool ClassAdmits(Catalog const& catalog, Row const& row, std::uint32_t classId, bool heroLearnsCoATrees)
 {
     auto const type = catalog.ClassTypes.find(row.ClassType);
     if (type == catalog.ClassTypes.end())
         return false;
+    if (heroLearnsCoATrees && classId == HERO_CLASS && type->second.ConquestOfAzeroth && type->second.Class)
+        return true;
     if (type->second.Class)
         return classId == type->second.Class;
     if (type->second.Hero)
@@ -399,7 +401,7 @@ bool Build::BuildRuleOk(std::uint32_t slot, Row const& row) const
         case LEARN_DISABLED:
             return !row.Has(ROW_DISABLED);
         case LEARN_WRONG_CLASS:
-            return ClassAdmits(*_catalog, row, _class);
+            return ClassAdmits(*_catalog, row, _class, _realm.HeroLearnsCoATrees);
         case LEARN_ALREADY_KNOW_A_STARTING_NODE:
             return !row.StartingNode || std::none_of(_entries.begin(), _entries.end(), [this](Entry const& entry)
             {
@@ -595,7 +597,7 @@ Row const* RowBySpell(Catalog const& catalog, Realm const& realm, std::uint32_t 
         if (!Visible(catalog, realm, row) ||
             std::find(row.Spells.begin(), row.Spells.end(), spellId) == row.Spells.end())
             continue;
-        bool const admitted = ClassAdmits(catalog, row, classId);
+        bool const admitted = ClassAdmits(catalog, row, classId, realm.HeroLearnsCoATrees);
         if (!best || (admitted && !bestAdmitted) || (admitted == bestAdmitted && row.EntryId < best->EntryId))
         {
             best = &row;
