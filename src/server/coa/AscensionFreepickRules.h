@@ -152,7 +152,8 @@ struct Catalog
 
 bool LoadCatalog(Catalog& catalog);
 void PriceCoATreesForHero(Catalog& catalog);
-constexpr std::uint32_t HERO_PRICE_FACTOR = 2;
+constexpr std::uint32_t HERO_PRICE_AE_FACTOR = 2;
+constexpr std::uint32_t HERO_PRICE_TALENT_TE = 3;
 
 struct Realm
 {

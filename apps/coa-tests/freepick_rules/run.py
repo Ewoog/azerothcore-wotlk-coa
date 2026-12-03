@@ -140,11 +140,13 @@ int main(int, char** argv)
             heroTreesKeepPrices = heroTreesKeepPrices && after.AECost == row.AECost && after.TECost == row.TECost;
             continue;
         }
-        coaPricesFollowRule = coaPricesFollowRule && after.AECost == row.AECost * HERO_PRICE_FACTOR &&
-            after.TECost == row.TECost * HERO_PRICE_FACTOR;
+        std::uint32_t const ranks = std::max<std::uint32_t>(row.MaxRank(), 1);
+        std::uint32_t const talentRankCost = std::max<std::uint32_t>(1, (HERO_PRICE_TALENT_TE + ranks / 2) / ranks);
+        coaPricesFollowRule = coaPricesFollowRule && after.AECost == row.AECost * HERO_PRICE_AE_FACTOR &&
+            after.TECost == (row.TECost ? talentRankCost : 0);
     }
     Check(heroTreesKeepPrices, "pricing the CoA trees for a Hero leaves the Hero trees' costs alone");
-    Check(coaPricesFollowRule, "a CoA tree entry costs a Hero twice its AE and TE, close to a Hero tree tab in total");
+    Check(coaPricesFollowRule, "a CoA ability costs a Hero twice its AE and a CoA talent about 3 TE in all");
 
     Check(Build(catalog, realm, 12).ValidateLearn(PURIFY, nullptr) == LEARN_OK, "Purify is learnable at level 12");
     Check(Build(catalog, realm, 9).ValidateLearn(PURIFY, nullptr) == LEARN_LOW_LEVEL, "Purify is refused at level 9");
