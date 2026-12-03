@@ -623,8 +623,6 @@ public:
             sGameEventMgr->StartInternalEvent(COA_CLASS_TRAINERS_EVENT);
         if ((Classless || Reborn) && !LoadCatalog(Loaded))
             LOG_ERROR("coa", "Free-pick Character Advancement is unavailable: its client DBCs did not load");
-        else if (HeroOnCoARealm)
-            PriceCoATreesForHero(Loaded);
     }
 };
 

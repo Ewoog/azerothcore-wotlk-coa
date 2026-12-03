@@ -126,28 +126,6 @@ int main(int, char** argv)
     Check(coaTreeEntriesWithoutOption == 0, "without the option a Hero never learns a CoA class tree entry");
     Check(coaTreesKeepOtherClassesOut, "a CoA class tree still admits only its own CoA class besides the Hero");
 
-    Catalog priced = catalog;
-    PriceCoATreesForHero(priced);
-    bool heroTreesKeepPrices = true;
-    bool coaPricesFollowRule = true;
-    for (auto const& [id, row] : catalog.Rows)
-    {
-        Row const& after = priced.Rows.at(id);
-        auto const type = catalog.ClassTypes.find(row.ClassType);
-        bool const coaTree = type != catalog.ClassTypes.end() && type->second.ConquestOfAzeroth && type->second.Class;
-        if (!coaTree)
-        {
-            heroTreesKeepPrices = heroTreesKeepPrices && after.AECost == row.AECost && after.TECost == row.TECost;
-            continue;
-        }
-        std::uint32_t const ranks = std::max<std::uint32_t>(row.MaxRank(), 1);
-        std::uint32_t const talentRankCost = std::max<std::uint32_t>(1, (HERO_PRICE_TALENT_TE + ranks / 2) / ranks);
-        coaPricesFollowRule = coaPricesFollowRule && after.AECost == row.AECost * HERO_PRICE_AE_FACTOR &&
-            after.TECost == (row.TECost ? talentRankCost : 0);
-    }
-    Check(heroTreesKeepPrices, "pricing the CoA trees for a Hero leaves the Hero trees' costs alone");
-    Check(coaPricesFollowRule, "a CoA ability costs a Hero twice its AE and a CoA talent about 3 TE in all");
-
     Check(Build(catalog, realm, 12).ValidateLearn(PURIFY, nullptr) == LEARN_OK, "Purify is learnable at level 12");
     Check(Build(catalog, realm, 9).ValidateLearn(PURIFY, nullptr) == LEARN_LOW_LEVEL, "Purify is refused at level 9");
     Check(Build(catalog, realm, 12, { { PURIFY, purify->MaxRank() } }).ValidateLearn(PURIFY, nullptr) ==
