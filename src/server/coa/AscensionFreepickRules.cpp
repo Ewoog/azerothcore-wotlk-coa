@@ -180,9 +180,8 @@ void PriceCoATreesForHero(Catalog& catalog)
         auto const type = catalog.ClassTypes.find(row.ClassType);
         if (type == catalog.ClassTypes.end() || !type->second.ConquestOfAzeroth || !type->second.Class)
             continue;
-        row.AECost *= HERO_PRICE_AE_FACTOR;
-        if (std::uint32_t const ranks = std::max<std::uint32_t>(row.MaxRank(), 1); row.TECost)
-            row.TECost = std::max<std::uint32_t>(1, (HERO_PRICE_TALENT_TE + ranks / 2) / ranks);
+        row.AECost *= HERO_PRICE_FACTOR;
+        row.TECost *= HERO_PRICE_FACTOR;
     }
 }
 
