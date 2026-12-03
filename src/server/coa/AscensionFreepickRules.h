@@ -161,12 +161,11 @@ struct Realm
     bool Development = false;
     bool ConquestOfAzeroth = false;
     bool WarcraftReborn = false;
-    bool HeroLearnsCoATrees = false;
     std::uint32_t Ruleset = 2;
 };
 
 bool Visible(Catalog const& catalog, Realm const& realm, Row const& row);
-bool ClassAdmits(Catalog const& catalog, Row const& row, std::uint32_t classId, bool heroLearnsCoATrees = false);
+bool ClassAdmits(Catalog const& catalog, Row const& row, std::uint32_t classId);
 
 std::uint32_t InvestedBelowThreshold(std::vector<std::pair<std::uint32_t, std::uint32_t>> const& costAndThreshold,
     std::uint32_t minimum);
