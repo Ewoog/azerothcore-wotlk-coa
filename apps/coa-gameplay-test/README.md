@@ -392,12 +392,13 @@ jumps ahead to it, and the real clock runs the case in single mode with a fixed 
 `realm_local_start`. Optional `creature_scaling: true` enables CoA creature scaling with its built-in multipliers
 for that case, whatever the module config says, and restores the configured state when the case ends; the batch
 runs such a case exclusively because the setting is process-global. Optional
-`dungeon_difficulty: {"heroic": {"health": 150, "physical_damage": 200, "magic_damage": 50}}` replaces the
-`CoA.DungeonDifficulty.Heroic.*` percentages for that case (an omitted field is 100, each 5-1100) and is likewise
-run exclusively. `"maps": {"34": {"health": 150, "physical_damage": 200, "magic_damage": 50}}` inside `heroic`
-replaces the `CoA.DungeonDifficulty.Heroic.Map*` overrides, one object per map id with each field optional (an omitted
-one falls back to the global value). A creature summoned by a player is never scaled, so summon a measured creature
-with `unowned`.
+`dungeon_difficulty: {"heroic": {"health": 150, "physical_damage": 200, "magic_damage": 50, "boss_health": 200, "boss_physical_damage": 150, "boss_magic_damage": 125, "trash_spell_cap": 460}, "mythic": {"health": 150, "apply_to_mythic_plus": true}}` replaces the
+`CoA.DungeonDifficulty.{Heroic,Mythic}.*` percentages (`Health`, `PhysicalDamage`, `MagicDamage`, `BossHealth`, `BossPhysicalDamage`, `BossMagicDamage`) and `TrashSpellCap` (`0` = off) for that case (omitted
+percentage fields default to `100`, each `5-1100`, `apply_to_mythic_plus` defaults to `true`) and is likewise run
+exclusively. `"maps": {"34": {"health": 150, "physical_damage": 200, "magic_damage": 50, "boss_health": 125, "boss_physical_damage": 300, "boss_magic_damage": 25}}` inside `heroic` or `mythic`
+replaces the corresponding `CoA.DungeonDifficulty.{Heroic,Mythic}.Map*` and `MapBoss*` overrides, one object per map id with each
+field optional (an omitted one falls back to that tier's global value; boss multipliers multiply on top of the effective base value for dungeon bosses only). A creature summoned by a player is never scaled,
+so summon a measured creature with `unowned`, or bind an existing database spawn with `bind_nearby`.
 Optional
 `vanity_ownership: {"unlock_all": false, "starter_items": [98457]}` replaces `CoA.UnlockAllVanity` and
 `CoA.StarterVanityItems` for that case in the same way, and is likewise run exclusively. Optional
@@ -407,8 +408,18 @@ case (an omitted field is disabled) and is likewise run exclusively. Its optiona
 value when omitted. A summoned auctioneer has no spawn row, so an auction listing at one needs `auction: true`. Optional `chat_log: true`
 turns `CoA.ChatLog.Enable` on for that case and back to the configured state when it ends, and is likewise run
 exclusively; with it, `chat_log_max_pending` (1-1000000) sets `CoA.ChatLog.MaxPendingRows` for the case. Optional `battleground_kill_xp: true` turns `Battleground.GiveXPForKills` on for that case in the same
-way, and is likewise run exclusively. Optional `max_player_level` (1-255) sets `MaxPlayerLevel` for that case and restores it when the case ends, and is likewise run exclusively. Optional `economy_log: true` turns on `CoA.EconomyLog.Enable` for that case and is
-likewise run exclusively. Optional
+way, and is likewise run exclusively.
+Optional `battleground_rank_catch_up: {"raise_below_top": true, "lower_above_top": false}` sets
+`CoA.Battleground.WideBrackets.SpellParity.RaiseSpellsBelowTop` and
+`CoA.Battleground.WideBrackets.SpellParity.LowerSpellsAboveTop` for that case (an omitted field is disabled, so `{}`
+turns both off), restores both when the case ends, and is likewise run exclusively. Optional
+`battleground_class_tuning_follow_lift: true` (or `false`) sets
+`CoA.Battleground.WideBrackets.ClassTuning.FollowLiftLevel` for that case, restores it when the case ends, and is
+likewise run exclusively. Optional `battleground_stat_term_parity: true` (or `false`) sets
+`CoA.Battleground.WideBrackets.SpellParity.MatchStatTermsToTop` for that case, restores it when the case ends, and is
+likewise run exclusively. Optional `max_player_level` (1-255) sets `MaxPlayerLevel` for that case and restores
+it when the case ends, and is likewise run exclusively. Optional `economy_log: true` turns on `CoA.EconomyLog.Enable`
+for that case and is likewise run exclusively. Optional
 `ptr_character_copy: true` makes this realm both the source and the target of `.ptr copy` for that case, with no
 cooldown, and is likewise run exclusively. Queued copies load and report within a 5-second poll, so wait after
 the command before asserting. With it, `ptr_character_copy_interruption: "before_load"` or `"after_load"` stops
@@ -495,8 +506,8 @@ world phase (mask 1) automatically runs exclusively, including in an exploratory
 separate creature text with
 area, zone or map range, which `system_messages` counts.
 
-The native fixture-cleanup companion cases also reserve the same phase to observe a deterministic case
-boundary. They use the accelerated clock and normal queue without slower or isolated retries.
+The native fixture-cleanup and lane leftover-summon companion cases also reserve the same phase to observe a
+deterministic case boundary. They use the accelerated clock and normal queue without slower or isolated retries.
 
 Creatures require `id`, player `owner` and template `entry`. Optional `distance` offsets X from their owner
 (default 3 yards); `faction`, `level`, `health` default to 14, 80, 100000. They retain template data and AI,
@@ -589,6 +600,7 @@ assert stable maximums and final levels when testing damage coefficients.
 | `use_gameobject` | `actor`, `entry`: native use request for the actor's single nearby owned gameobject. |
 | `voidportal` | Player `actor`, `op` `force` with `group` and `spawn`, or `op` `roll` with `success`: put the one realm-wide Void Portal on that configured point as a point rotation does, or replace the next proximity roll; the manager is process-global, so the case runs exclusively. |
 | `summon` | Player `actor`, `as`, `entry`, optional `distance` (yards along +x, default 5) and `ai_action` (an integer passed to the creature AI's `DoAction`, for a scripted step such as finishing a boss intro) and `unowned` (`true` summons through the map without a summoner, so the creature is not player-created and is treated like a world spawn): summon a creature into the actor's map and phase under the id `as`. |
+| `bind_nearby` | Player `actor`, `as`, `entry`, optional `radius` (yards, default 60): bind the nearest living creature of that entry in the actor's map and phase under the id `as` without despawning it on teardown. |
 | `summon_gameobject` | Player `actor`, `entry`, optional `distance` (yards in front, default 2) and `duration_s` (default 300; 0 keeps it until the actor logs out, and only an untimed summon counts as spawned for scripts that check it): summon a gameobject the actor owns; fails if the actor already owns one of that entry. |
 | `loot_gameobject` | Player `actor`, `entry`: open the loot of the actor's single owned chest as a successful open-lock cast does, so chest loot is generated for that player. Lock, key and skill checks are not exercised. |
 | `mapless_loot_hook` | Player `actor`, `store` (`mail`/`gameobject`): test registered loot hooks without a map. |
@@ -854,6 +866,9 @@ with a direct log's resisted amount; this filter reads every periodic tick as un
 tick's resisted amount (`spell_resist_total` with `periodic: true` reads it). `periodic` keeps only the periodic aura
 ticks (true) or only the direct hits (false) of the spell. Values accumulate
 throughout the scenario; use snapshots and `relative_to` around a cast.
+`spell_damage_min` and `spell_damage_max` read the smallest and largest hit in the same filtered sample.
+The four spell damage and healing extrema take no `relative_to` or `ratio_to`.
+A named `target` filters by its recorded GUID, so the hit can still be counted after the target despawns.
 `caster_entry` (in place of `entry`, `pet` and `caster`) counts every caster of that creature entry from the recorded
 events, as the `owned_creature_*` metrics resolve it, without a live creature (a creature another unit summoned, alive
 or not): it reads 0 when none has cast, so a control arm without the summon is observable. The `spell_heal_*` metrics
@@ -876,6 +891,9 @@ penetration modifiers. It applies no damage.
 periodic healing logs, counting positive heals, summing healing including overhealing, or summing effective
 healing. They accept the same caster/critical filters; `target_pet: true` selects the current pet of a player
 `target`. Absorbed healing is excluded. These metrics avoid confusing normal regeneration with spell healing.
+`spell_heal_min` and `spell_heal_max` read the smallest and largest heal including overhealing with the same
+filters. The damage and heal extrema return zero when no events match; assert the count separately when the
+sample must be nonempty.
 `spell_heal_absorb_total` sums the absorbed amount that native direct and periodic healing logs of `spell` report
 (the third field of `SMSG_SPELLHEALLOG` and of a periodic heal `SMSG_PERIODICAURALOG`), including a heal that a
 heal absorb (aura 301) took whole and that the other healing metrics therefore do not see. Unlike
@@ -1154,6 +1172,8 @@ the map's top terrain/collision height at its X/Y; it fails when no such ground 
 zero when no such ground effect exists and change nothing.
 `display_id` reads the unit's selected server display ID; it does not verify client rendering or animations.
 `target_entry` reads the entry of the unit's current target, or zero without one.
+`unit_target` with a `target` returns one while that unit is the actor's current target (`UNIT_FIELD_TARGET`, set
+by a creature's cast focus), otherwise zero.
 `global_cooldown_ms` requires `spell` and reads the remaining native global cooldown for its recovery category.
 Player commands retain normal permission and gameplay checks; verify their effects with assertions.
 `owned_creature_count` requires a player and `entry`. It counts living creatures of that entry owned, created or summoned by
@@ -1415,6 +1435,9 @@ gameobject within 20 yards (0 when none); it does not verify client rendering.
 height under it (negative when buried); it requires a gameobject to exist within 20 yards.
 `nearby_gameobject_at_client` takes `entry` and is 1 while the nearest such gameobject within 20 yards is in
 the player's client-visible set. Owners always see their own objects, so per-player visibility needs a world spawn.
+`nearby_gameobject_client_activate` takes `entry` and `actor` and is 1 while the last values update the actor's client
+received for the nearest such gameobject within 20 yards set its quest-activate flag, 0 when it cleared it, and -1
+when no values update for it arrived (create blocks are not read).
 `voidportal_group` returns the active Void Portal spawn group id, or 0 while the manager has no portal up.
 ### Encounter timelines
 
@@ -1634,6 +1657,8 @@ change. Runner checks cover invalid scenarios, incorrect/partial results, owned-
 partial-clone cleanup, cache reuse/invalidation, ownership and exclusive leases, and the queue protocol with a
 fake server. They do not substitute for building and running the native scenario.
 
+`spell_start_unit_target` takes `spell` and is 1 when the last `SMSG_SPELL_START` the actor received for it named a
+unit target, 0 when it named none, and -1 before any; a cone cast without a unit target keeps the caster's facing.
 `spell_go_count` counts the actor's native `SMSG_SPELL_GO` packets for `spell`; optional `caster` selects another
 scenario actor, `pet: true` selects the current pet, and `entry` counts packets received from any creature of that
 template, such as its own summoned wards, which are neither pets nor fixtures. Other lanes' creatures are in other
@@ -1642,7 +1667,9 @@ Invisible triggered spells may omit this packet. A cast count proves dispatch, s
 It does not test network delivery or
 client rendering.
 `spell_hit_bonus_taken` reads the victim aura contribution to the native spell hit calculation for `spell`.
-`rooted` reads the unit's native root state. `spell_healing_taken` queries incoming healing from `target`
+`rooted` reads the unit's native root state; `distracted` reads `UNIT_STATE_DISTRACTED`, which the distract
+movement generator holds while it runs (a `stationary` creature never gets it). `spell_healing_taken` queries
+incoming healing from `target`
 with a base amount of 1000 and requires `spell`; `periodic: true` selects the native HoT path.
 
 `stealth_detection` reads native general stealth detection. `can_detect` requires `target` and invokes

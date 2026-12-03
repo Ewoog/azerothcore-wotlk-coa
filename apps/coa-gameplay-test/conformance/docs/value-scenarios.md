@@ -81,6 +81,15 @@ A hostile missile (`Speed` > 0) cast from a ranged distance is waited for before
 ADR 0680). At the 3 yd melee distance it is waited for only when the class file sets
 `"missile_wait_at_melee_distance": true`: the engine still delays the hit by `floor(max(dist, 5) / Speed x 1000)` ms
 (`Spell.cpp` `AddUnitTarget`), so Ranger Crippling Shot 804725 (Speed 55) waits 591 ms (ADR 1345).
+A persistent area aura (`SPELL_EFFECT_PERSISTENT_AREA_AURA` 27) cast with `Speed` 0 has no missile to wait for: the
+dynamic object applies its aura on the aura's first update in a later map update (`m_updateTargetMapInterval`
+starts at 0, then refreshes every `UPDATE_TARGET_MAP_INTERVAL` 500 ms, `SpellAuras.cpp`), after the reads that follow
+the cast. A `value_reagents` entry may then set `"settle_ms"` (whole ms
+in [0, 5000], default 0 = no step), which adds a `wait` labelled `area aura settle` after the cast (and any cast time
+or missile wait) and before the `cast_failure` and aura reads; the duration judge counts that wait in its elapsed
+window. The key is refused on a rank without effect 27, with `Speed` > 0, or without a generated cast (ADR 1433).
+Reaper: Harvesting Grounds 705413 (`TARGET_DEST_DYNOBJ_ENEMY`) takes
+`{"spell": 705413, "destination_unit": "dummy", "settle_ms": 1000}`, so the aura is read on the dummy inside the ground.
 A rank whose record names a `TargetAuraState` gets a health fixture on its hostile target before the cast
 (`required_target_health_steps`, `values.py`): `AURA_STATE_HEALTHLESS_35_PERCENT` (13) sets the target to 30% of its
 max health, strictly below the 35% gate and above any lower-threshold check that might also apply, then waits 1000
@@ -138,6 +147,14 @@ amplitude) and `compare` expects the token divided by it, with the total's flat 
 one point off per tick alerts. A listed effect whose points roll, or whose token is not a
 total over its ticks, stops generation. Felsworn lists Felstrike 802678 effect 0: Malice of Gul'dan 800214 and Fel
 Apprentice 92088 show `${($d*1000/$T1)*($m1+0+$SP*.05)}`, 54 over six ticks at SP 0, judged as 9 per tick.
+A class file's `value_read_effects` (`{spell, token: [spell, effect], read: [spell, effect], reason}`, ADR 1445,
+provisional) moves the read of one token of the rank `spell` to the effect a server contract adds the coefficients
+to: the token is the effect the reader resolved (own `$mN`/`$sN` or `$<id>mN`), `read` the effect `spell_effect_value`
+reads instead. The label becomes `<rank> effect_value <read spell>e<read effect> #<ordinal>` (ordinal unchanged), the
+model carries `effect_spell`/`effect` of the read and `token_effect`, and compare judges the read against the token's
+total. Generation stops when the token text has no coefficient term (`$POWER1`, `$BH`, `$SP`, `$AP`, ...), when no
+token of the rank resolves to the listed effect, when `read` names an effect `Spell.dbc` does not define or the token
+itself, or when a token is listed twice. A class without the key generates unchanged.
 An aura that `SPELL_EFFECT_ASCENSION_APPLY_AURA_TO_SUMMONS` (190) applies reaches the caster's summons only, never the
 caster. A class file's `summon_aura_carriers` (`{spell, entry, summon, learn, reason}`, ADR 0697) names a summon for
 such a rank: `value_scenario` learns `learn` and `summon`, casts `summon` (at the dummy when it is hostile), requires

@@ -319,6 +319,12 @@ cured by Cure Disease 528); `target_health_pct` sets the trigger target's health
 (the Skeletal Rogue's Command below 35%).
 `target_casts` (ADR 0385) has the dummy cast spells at itself after each trigger cast (Plague of Undeath cured by the
 dummy's own Cure Disease 528), `helper_casts` a second enemy player of the enemy's faction cast them at the enemy.
+A dispel among the `target_casts` makes the dummy the dispeller of the caster's debuff: the harness casts a creature's
+spell triggered, and `Spell::CheckCast` skips its "nothing to dispel" refusal for a triggered cast, so the control
+phase's dispel with no debuff is not refused. Reaper Soulrot 805196 (claim 338, G-39 note g39-338: the debuff 804660,
+Dispel 2, deals 805089 to its dispeller through an `AfterDispel` hook on any dispeller,
+AscensionReaperTalentProcs.cpp:221-241) reads `spell_damage_total` of 805089 from the caster to the dummy after the
+dummy's curse dispel 475 (Effect[0] 38, misc 2); no option is needed (`TargetCastsDispelTests`).
 
 ### Health-threshold ratio scenarios (`behaviour_ratio`, `kind: "health_ratio"`)
 
@@ -716,6 +722,23 @@ the caster steps `dummy_distance` yd back along -x before every cast after the f
 the dummy (inside a minimum range) casts from the placement again; a return farther than one relocate step (20 yd)
 is refused. Witch Hunter: Hunt 802006 (5-30 yd charge, 15 yd).
 
+An optional `charge_at_cast_end: true` (ADR 1481, provisional) is for a spell with a cast time, which spends its
+charge when the cast ends: the recharge window is timed from the end of the first cast, so both waits before the
+recharge reads grow by the spell's cast time (SpellCastTimes.dbc) and the model carries `consumed_after_ms`. An instant
+spell or a non-boolean value is refused. Venomancer: Alkahest 578310 (2000 ms cast, 2 charges, 12000 ms).
+
+Two opt-in fields (ADR 1399, provisional) prepare the caster. `setup_casts` (distinct spell ids) casts each spell for
+real on the caster after `spell` is learned and before the `initial` read (learned unless it is `spell`, cooldown
+reset, power set, its `CasterAuraSpell` set, then a wait of its cast time plus the global cooldown) and reads its aura
+on the caster (`<spell> charge_recharge setup <setup> aura`); an absent aura makes the verdict `unmeasured`. It is for
+a charged spell usable only in a state a cast grants: Haunt 573425 (`SPELL_ATTR0_ONLY_STEALTHED`, `Stances` forms 28
+and 30) after a real Underwalk 800797 (aura 36 form 30 and aura 16 stealth; `weapon_set` "Soul", as Underwalk's
+`EquippedItemSubClassMask` 41105 holds daggers). `cancel_auras` (distinct spell ids) cancels each aura on the caster
+(`cancel_aura`, the client's own cancel) before every cast after the first, the over-cast attempt included, and reads
+it gone (`<spell> charge_recharge cancel <aura> before_attempt_<n>|before_overcast`); an aura still present makes the
+verdict `unmeasured`. It is for a charged spell whose own aura refuses its next cast: Ghostly Weapon 803997
+(`ExcludeCasterAuraSpell` 803997). Absent, both leave the scenario, model and judge unchanged.
+
 ### Cast-gate scenarios (`behaviour_cast_gate`, `kind: "cast_gate"`)
 
 Some tooltips state a castability condition on the *target*'s own health, rather than a magnitude or a count:
@@ -888,6 +911,15 @@ Opt-in fields (ADR 1203): `flat` adds a stated flat part (the SpellLevel initial
 `unmeasured`. Sun Down 572752 (flat 178, `settle_ms` 2500, `unlanded` [807175]) reads after its 572753 hit and
 before the first Solar Flare tick; its control without the talent must read 1.0.
 
+`setup_casts` (a list of spell ids, ADR 1398) casts each spell for real on the caster before the health read (learned
+unless `learn` or `hit_spell` already holds it, cooldown reset, power set, its `CasterAuraSpell` set, then a wait of its
+cast time plus the global cooldown) and reads its aura on the caster (`<spell> threat_slope <hit>[ <suffix>]
+<setup>_aura before`); an absent aura makes the trial `unmeasured`. The judge is otherwise unchanged. It is for a
+talent that is a stance to cast, not a passive: Dominion 807735 (`learn` and `setup_casts` [807735]) on Dreadwake
+503531 (Frost), `flat` 58 = Dreadwake's `SpellLevel` (Spell.dbc), the initial threat `Spell::HandleThreatSpells` adds for
+a spell with no `spell_threat` row (`Spell.cpp:5745-5754`), unscaled by the stance; expected slope 8.8 (4.4 x
+`Rate.Threat.TankStance` 2.0). Its Shadow arm stays a gap (no castable Shadow hit: Horrorbolt is refused for mana).
+
 ### Event-delay scenarios (`behaviour_event_delay`, `kind: "event_delay"`)
 
 A spell whose effect casts another spell some time later (`SPELL_EFFECT_ASCENSION_TRIGGER_SPELL_DELAYED`, ADR 0144)
@@ -1040,6 +1072,11 @@ observed spell whose hits are its own periodic ticks (Blade of Faith 803880, eve
 `ally_distance` (ADR 0207) groups the ally with the caster and moves it that far before the trials, for an aura that
 reaches party members within a radius; the ally must be the caster or the target (Fortified Body 300515: a self heal
 of the ally at 30 yd and at 45 yd).
+`force_crit: "weapon"` (hit_ratio only, ADR 1456, provisional) sets both `melee_crit_rating` and `ranged_crit_rating`: a
+DmgClass 2 or 3 spell rolls the crit of its attack type (`Unit::SpellDoneCritChance`), and the Spell constructor picks
+`RANGED_ATTACK` only for a ranged weapon spell, so a DmgClass 3 spell without the ranged slot (Lunar Lance 801132) may
+roll the melee crit. `spell_crit_rating` does not reach either: Tyrande's Guidance 706572 read 0 critical hits of Lunar
+Lance and Starfire Shot 804469 under `force_crit: "spell"` (lot S prove d05).
 An arm `casts` item may be `{spell, target?, power?}` instead of a spell id (ADR 1226, provisional): the caster makes
 that cast at `target` (`caster`, `dummy`, or `ally` when the ally is the scenario's caster or target; default the
 dummy), with its power set to `power` right before it when stated, so a percentage cost does not drain the pool over
@@ -1186,6 +1223,44 @@ dash. Reachwalker 705135 (Chaos Rush before Felhoof Charge) uses it.
 rooted target, so a gated spell that knocks the dummy back leaves it in range for the next attempt. Ranger Snapseed
 804027 (Effect[2] triggers the knockback 807167) uses it (ADR 1347).
 
+`force_crit` (`melee`, `spell` or `ranged`; cooldown gates with `after_casts` and no `resets`, ADR 1483, provisional)
+gives the caster's player fixture the forced crit rating of `metric_delta`'s `force_crit` (`FORCED_CRIT_RATING`) in
+every arm, so an after cast whose crit feeds the cut strikes critically; the steps and the judge are unchanged.
+Venomancer Protogenesis 707620: one critical Venom Fang brings Protogenesis 504404 (9 stacks set by `cast_auras`) to
+its cap, and the consumption cuts Expulsion 807598 by 3000 ms.
+
+`target_auras` (`[[aura, stacks], ...]`, positive whole numbers, dummy target only, ADR 1395) has the dummy set those
+auras on itself (`set_aura` with the dummy as target and no `caster`, as `absorb_pierce_ratio`'s `target_auras`) right
+before every cast of the gated spell, the priming casts and the judged attempts, so a gated dispel finds something to
+remove each time instead of being refused with `SPELL_FAILED_NOTHING_TO_DISPEL` (86) in every arm. The arms, their
+readings and the judge are unchanged. Reaper Reaver 807419 (Soul Shear 520862, Effect[0] 38 dispel magic at an enemy)
+sets Power Word: Fortitude 1243 and Arcane Intellect 1459 (both Dispel 1).
+
+`cooldown_from_cast_end` (`true`, cooldown gates only, ADR 1444, provisional) times the gate from the end of the gated
+spell's cast: a spell with a cast time starts its cooldown when the cast ends, so every `cooldown wait` and every arm's
+`global cooldown` wait grow by the gated spell's cast time (`SpellCastTimes` of its `CastingTimeIndex`, plus 500 ms for
+a `SPELL_ATTR0_USES_RANGED_SLOT` spell, as `SpellInfo::CalcCastTime` adds; its class exceptions and haste are not
+modelled). The arms, their levels and readings are unchanged. It refuses an instant gated spell and a gate with
+`resets`, `after_casts`, a `strike`, `charges` or a cooldown that starts on aura removal. Moonmancer 680810 (Starcall
+302569, 2000 ms cast, 12000 ms cooldown, -50%) needs it: timed from the cast start, the `with` attempt came 4500 ms
+into the 6000 ms reduced cooldown and was refused.
+
+`clear_excluding_aura` (`true`, cooldown gates only, ADR 1451, provisional) removes the caster's aura named by the
+gated spell's `ExcludeCasterAuraSpell` (harness `set_aura` at 0 stacks) right before every cast of the gated spell,
+the priming casts and the judged attempts, so a spell whose own aura forbids its recast meets only its cooldown. The
+waits, arms, readings and judge are unchanged. It refuses a power gate, a gated spell without `ExcludeCasterAuraSpell`
+and a cooldown that starts on aura removal. Star-Charged 500608 needs it on the Aspects (Aspect of the Moonwell
+574360, Aspect of the Warden 801128: infinite own aura, `SPELL_ATTR0_NO_AURA_CANCEL`); without it the `with` and
+`beyond` attempts read 22 (`SPELL_FAILED_CASTER_AURASTATE`).
+
+`location` (`{"map", "x", "y", "z", "o"[, "ignore_access"]}`, the `metric_delta` `location` module's shape, ADR 1405,
+provisional) starts the scenario at that position, so the dummy stands along x from it. `Spell::CheckCast` refuses a
+dispel at a non-friendly target with `SPELL_FAILED_NOTHING_TO_DISPEL` (86) when the caster or the target is in a
+sanctuary (Spell.cpp:6331-6340), and the default start, Northshire Valley (AreaTable 9, flags 0x4840), carries
+`AREA_FLAG_SANCTUARY` 0x800. The steps, the arms and the judge are unchanged; the contract names the start. Reaper
+Reaver 807419's Soul Shear arm uses the Elwynn Forest start of `TAKEN_HIT_PVP_LOCATION` and of Witch Hunter Purge Evil
+572306 (map 0, -9617.06, -288.949, 57.3053; AreaTable 12 flags 0x40).
+
 `forced_roll` (a talent id, ADR 0545) adds the forcing fixture of mentor ruling N-a1 to a cost gate whose opening
 needs a proc: a SPELLMOD_CHANCE_OF_SUCCESS +1000% spell modifier mutant on that talent right after the learns, so its
 roll lands on every setup or after cast, removed at the end and read gone (the `released` label, 0). It is for effect
@@ -1235,6 +1310,10 @@ caster target refuse them.
 With a player `target`, `target_health_pct` sets that player to the percent of the fixture maximum before every
 observed and warm-up heal instead of holding the dummy once, for a heal whose script only reacts to a healed amount
 (Light's Guidance 524765 casts nothing after a Benediction on a target at full health).
+`read_target: "caster"` (ADR 1397, `spell_heal_total` only, the caster casting at another target) reads the heals
+that land on the caster instead of on the cast target: the arms still cast at `target`, and only the `target` of the
+heal total and count reads changes. A leech heals its caster for a cast at the dummy: Harvester's Scythe 805188 reads
+Soul Strike 500646's heal 500522 on the caster. `crit_rate`, `rate`, `caster_entry` and a caster target refuse it.
 
 A `hit_ratio` entry may also set `fixture` (`attack_power`, `ranged_attack_power`, `spell_power`: flat fixture bonuses
 of the caster player, `README.md` player fixture fields) so the stat part of a formula dominates its die, and
@@ -1277,6 +1356,17 @@ The partner must exist, differ from the entry and count the same metric, critica
 partner or own part that did not run, another metric or a missing read is `unmeasured`. Refused with swings, a rate,
 versus, `expected_token` or stated parts. Flank 582530 Daggers set against Polearm set (Ranger claim 376): the
 dagger doubling shows in the absolute means, which a within-entry ratio cancels.
+
+`mean_ratio.per_cast: {"hits", "of_hits", "source", "shared_auras"}` (ADR 1423, provisional, opt-in) compares the
+per-cast damage of two different spells: each side's per-hit mean times its stated landed hits per cast (`hits` for this
+entry, `of_hits` for the partner, whole counts from 1; `source` says where they come from and goes into the contract).
+With it the partner may observe another spell; metric and critical filter must still match, and both entries must
+hold the same caster fixture (`weapon_set`, `fixture`, `caster`, `caster_entry`, `level`, `target_entry`) and every
+`shared_auras` `[spell, stacks]` in the compared arm's `auras` (the stated attack power fixture). A trial that lands more
+hits than its stated count is `unmeasured`; fewer (a miss) leaves the per-hit mean, so the ratio is of landed damage.
+The verdict detail gives the landed hits per trial of both sides. Reaper claim 349 part 4: Shudder Scythe 801322 (5
+strikes per cast) over Murder 504622 (1 hit) at the 35785 attack power arm, stated 1.0759
+(`.agents/plans/reaper-conformance/flow/lot-a/design-349-part4.md`).
 
 `avoided_grant` (ADR 1285; `hit_ratio_avoided.py`) earns the treatment aura by the real dodge route instead of
 setting it: `{"proc_aura", "striker_entry", "strikers", "striker_auras", "swing_ms", "grant_ms", "lead_ms"}`, `grant_ms` and
@@ -1447,6 +1537,16 @@ An arm may state `learns` (spells learned before the arm and unlearned after it,
 be set with `set_aura`) and `cast: false` (the arm waits and reads the same way without casting, and expects no
 removal: a no-cast control). The control arm is an arm without auras or learns, or a no-cast arm (ADR 1198).
 
+ADR 1452 (provisional): when an `Effect[n]` 38 (SPELL_EFFECT_DISPEL) of `cast_spell` has a party or raid implicit target
+(4, 20, 33, 34, 35, 37, 56, 57, 58, 61), the ally is grouped with the caster before any fixture is set, since
+`TARGET_CHECK_PARTY`/`TARGET_CHECK_RAID` skip a unit outside the caster's group (Spell.cpp `IsInRaidWith`). `group`
+(`true`) also groups for a dispel the tool cannot see (a triggered one); `group: false` is refused for a party or raid
+dispel. `matched_wait` (`true`) makes a no-cast arm wait as long as a cast arm, the cast's own waits included. Every
+entry is refused when a fixture's SpellDuration is not longer than the longest arm's read window (its cast waits plus
+`wait_ms`) plus 500 ms: a fixture expiring there reads as a removal. Prayer of Elune 575334
+(TARGET_UNIT_CASTER_AREA_RAID 56) read one "removal" per cast without grouping: Hammer of Justice 853 (3000 ms) expiring
+in its 6200 ms window.
+
 ### Threat-tick periods
 
 A `threat_tick_ratio` entry may set `ticks` (default 1) and `label_suffix`: the wait then lets that many periodic ticks
@@ -1534,6 +1634,16 @@ is placed midway between that floor and the tight upper bound (`expiry.anchored_
 807330's 2500 ms silence is read 126 ms before and 74 ms after the end.
 Heartseeking Bolt 807284 (3000 ms cast) reads its 807316 debuff on the dummy 3200 ms after the cast starts (it
 lands at the cast end, about 2950 ms); its expiry's applied poll waits 2000 ms plus that cast time.
+A cast spell with a cast time and `SPELL_ATTR0_USES_RANGED_SLOT` takes 500 ms more (`SpellInfo::CalcCastTime`).
+`ranged_slot_cast: true` (ADR 1453, provisional, opt-in) adds those 500 ms to the `read_after_ms` bound and states the
+full cast time in the contract; it is refused without a `read_after_ms` or for a cast spell without the attribute or a
+cast time. Huntress Shot 680589 (2500 ms), Moon Arrow 803925 (2000 ms) and Starfire Shot 804469 (3000 ms) land after
+their plain bound. It is opt-in because `CalcCastTime` skips the 500 ms for some CoA shots (Witch Hunter shots by rank
+chain: Heartseeking Bolt 807284 lands at about 2950 ms), which the DBC alone cannot tell.
+`target_auras` (`[[aura, stacks], ...]`, ADR 1454, provisional) has the caster set those auras on the dummy (owned by
+the caster) right before every cast of the cast spell, after the absent read, in the read and in the expiry pair; the
+cast must target the dummy. On The Hunt 504006 puts 680811 on the dummy only when Starfire Shot 804469 hits a target
+with a Scattered Star 804378, so its 8 s entry sets `[[804378, 1]]`.
 A clause whose ledger entry lists the `behaviour_expiry` label is behaviour-proven by it; an `unmeasured` or `alert`
 pair leaves the clause unproven.
 
@@ -1822,6 +1932,28 @@ arm, with a learn and a cooldown reset each, instead of a `set_aura` fixture. Li
 (which must heal nothing) and cannot be combined with `damage_also_spell`. Vampiric Tonic 802276 heals through 802271
 for its stated share of the Physical damage dealt by a Heartseeking Bolt cast inside its window.
 
+`damage_spell` (ADR 1436) names the spell whose `spell_damage_total` on the dummy is the damage read, in both arms,
+when the cast spell deals none itself (default the cast spell); it combines with `auras` and `prelude_casts`.
+Endbringer 800922's Dirge 803839 deals no damage: Effect 142 triggers the strike 801311 per hand, and each 801311 hit
+heals through Endbringing 520419. `wait_ms` (ADR 1436, default 0) adds a wait after every cast, before its reads, for
+a heal that comes with periodic ticks: Deathwind 502994's leech (aura 53, amplitude 2000, 10 s) heals 25% of each
+tick. Without either field the scenario is unchanged.
+Under mentor ruling M-r4-5, a `damage_spell` other than the cast spell must be triggered by a Spell.dbc effect of the
+cast spell (`EffectTriggerSpell`; Dirge 803839 Effect[0] and Effect[1] 142 -> 801311): generation refuses it otherwise
+and the contract cites the link. A zero damage read in either arm leaves the entry `unmeasured` (the control's damage,
+or the judged cast's damage beyond it). The first run of an entry with `wait_ms` counts only when its damage read
+shows nonzero periodic (aura 53) tick damage.
+
+`periodic_damage: true` (ADR 1404, provisional) judges a periodic damage share of a hit instead of a heal: the
+`heal_spell` read becomes that spell's `spell_damage_total` on the dummy, no heal-done modifier is folded in, and the
+band, control rule and ratio are otherwise unchanged. `heal_spell` must be named by an `EffectTriggerSpell` of the
+entry's spell or of the cast spell (the contract cites the link), `wait_ms` must cover its duration, and it cannot be
+combined with `damage_also_spell`. A judged periodic total at or below 0 (control taken out) is `unmeasured`: ticks
+must be shown before a ratio counts. Anima Ambusher 705424 (claim 201): Spectre Stride 803742 cast without and with
+705424 (`auras`), Anima Ambush 705425 (Spell.dbc 705424 Effect[0] -> 705425; aura 3, amplitude 1000, 5000 ms; each tick
+25% of the hit, `AscensionReaperAnimaAmbusher.cpp:21-35`) totalled over `wait_ms` 5500 against the hit: expected 1.25
+(5 ticks x 25%).
+
 ### Templar entries
 
 | Passive | Kind | Quote | Expected | Mechanism |
@@ -1997,8 +2129,8 @@ Four kinds can set auras around their casts. Without the fields every scenario i
 ### Crit-rate scenarios (`behaviour_crit_rate`, `kind: "crit_rate"`, ADR 0173)
 
 `crit_rate` uses the hit_ratio fields (`observe_spell`, `control` and `treatment` auras or casts, `learn`, `trials`,
-default 300) and refuses a forced crit, a crit filter, another cast spell and swings. Each arm sets its auras before
-every cast and counts the landed hits of `observe_spell` and the critical ones between a start and an end read
+default 300) and refuses a forced crit, a crit filter and swings (another cast spell: `cast_spell` below). Each arm
+sets its auras before every cast and counts the landed hits of `observe_spell` and the critical ones between a start and an end read
 (`spell_damage_count`, then with `critical: true`); the scenario uses the accelerated cap. The judge takes the 99%
 Newcombe interval of the difference of the critical shares (Wilson per arm) against `expected` points with the
 5%-or-2-points band: ok inside the band, alert outside it, `measured` across its edge ("effect present, interval
@@ -2029,8 +2161,16 @@ An observed spell with a `TargetAuraState` gets the DBC's own fixture once, at t
 observes it, and never again (`required_target_health_steps`: `set_health_pct` 15 and a 1000 ms wait for state 2, 30
 for state 13, Frost Nova for the frozen state; the harness refuses a `set_health_pct` that raises health; arms needing
 different fixtures are refused; ADR 1370, provisional), and the contract names it. Without it, Assault 503103 (TargetAuraState 2) was
-refused 111 on every cast (Instinctual Combatant 707319 `assault_first`). `crit_rate` refuses `target_auras`: it set
-none before, so the field was silently ignored.
+refused 111 on every cast (Instinctual Combatant 707319 `assault_first`).
+
+`cast_spell` (ADR 1449, provisional) counts the hits of an observed spell that only another cast starts: every trial of
+both arms casts `cast_spell` at the dummy, the reads stay on `observe_spell` (or an arm's own), `cast_spell` is learned
+instead of the observed spells, its `TargetAuraState` fixture is the one used, and
+`model['cast_spell']` names it. `target_auras` (`[spell, stacks]`) are set on the dummy by the caster before every cast,
+of `cast_spell` or, without it, of the observed spell itself (ADR 1461, provisional: a state the observed spell's own
+hit needs, such as a Burning target for Lunar Lance 801132 with 561062, which no DBC TargetAuraState describes). The wait after each cast stays the arms' `wait_ms`; `cast_wait_ms` is
+refused. Pouch of Stardust 504694 `star_crit_chance`: Lunar Lance 801132 with one Scattered Star 804378 on the dummy,
+counting the Scattered Star hits 804995, 504694 set in the treatment only.
 
 ### Selected dummy and lower bound in metric_delta (ADR 0174)
 
@@ -2181,6 +2321,15 @@ the one 3 yd behind never.
   (`before`) using a symmetric `swing_interval + CAST_MARGIN_MS` (`500 ms`) window (refusing `forced_chance`,
   `expected_gain`, and `expected_ratio` because `after` precedes `before`).
   Bloodmage: Moon Gaze 562723 and Blood Feast 706605.
+- `cast_condition` `condition: "not_in_arena"` (optional `target` `'caster'`/`'ally'` and optional
+  `dead_target: true` for `target: 'ally'`) verifies `SPELL_ATTR4_NOT_IN_ARENA_OR_RATED_BATTLEGROUND` (`0x10000`) or
+  the 10-minute default arena cooldown rule (`Spell.cpp:6195-6199`, `SPELL_FAILED_NOT_IN_ARENA = 151`). The outside-arena
+  control arm runs first (`in_arena == 0`, optional dead ally `alive == 0`, `cast_failure == 0`, then `ally` accepts the
+  resurrection so it can enter the War Game). Teri Glozilk (`9990001`) then starts a private Nagrand Arena War Game
+  against a consenting `rival` (grouping `caster` and `ally` when `target == 'ally'`, no global arena queue), kills
+  `ally` inside the arena when `dead_target` is set, verifies `in_arena == 1` (and `alive == 0`), and attempts `spell`
+  again expecting `151`. Each arm voids via `priming_void` if its arena or target-life precondition did not hold.
+  Venomancer: Spawn 807675.
 - `script_hit` `receiver: "caster"` reads a heal the script casts on the caster (a damage hit on the caster is refused);
   `model_auras` names auras the treatment casts put on the caster, which the hit model then counts among its modifiers
   (they must be cast by the entry), and `unresisted: true` drops the resistance mitigation for a hit that ignores it.
@@ -2323,6 +2472,14 @@ claim depends on the attacker's creature type (Unbroken 707407: Demon, Undead an
 A `strike` may set `reaction` (ADR 0654), the striker's react state: 0 passive, 1 defensive (the default), 2
 aggressive. A passive striker swings only through its scripted casts (Ghoul Mastery 503740: the Ghoul's Command: Ghouls
 801514 hits the striker, and a defensive striker could daze the Ghoul before the control reading).
+A `strike` may set `attack_after: true` (ADR 1426): after its strikes in each phase the striker melees the caster
+(harness `creature_attack`), so a striker that must swing at the caster engages only after the setup (an aggressive
+striker engages at spawn and the weapon set equip is refused in combat). It needs a strike at the caster (no
+`owned_entry`) and a reaction other than 2; `cost_gate` refuses it. Spiritual Reflexes 705436: dodged swings at 30%
+health against Soul Harvest 573050 hits (`ratio_to_metric` increments).
+A `strike` may set `melee_hit_bonus: true` (ADR 1471): the striker fixture carries `melee_hit_bonus` 100, so its
+melee-class strikes skip the miss roll (`spell_hit_bonus` 100 does not reach a melee spell's miss chance). Agitation
+705969: three strikes at a caster with dodge 100 must all reach the dodge roll.
 A `script_hit` entry may name `strike_owned_entry`: the striker casts `strike_spell` at that owned creature in the
 treatment arm only, after the arm's casts and one `settle_ms`, while the control arm waits the same time unstruck, so
 `control_casts` may repeat the casts (Raise: Abomination 500335: the cloud fires when the Abomination is attacked).
@@ -2361,6 +2518,8 @@ every module imports, names its kind and has a test file); its page is `docs/kin
   `cast_until_aura` feed and read before each judged cast (ADR 1195, provisional)
 - [`aura_keep_rate`](kinds/aura_keep_rate.md): the chance that a consumable aura survives the cast that consumes
   it, pooled over parts (ADR 0672, provisional)
+- [`aura_tick_period`](kinds/aura_tick_period.md): the tick period of a foreign or passive aura from stamped damage,
+  heal, energize or cooldown-modify events, with a control arm without the talent (ADR 1473, provisional)
 - [`aura_window`](kinds/aura_window.md): a cast's aura duration on the dummy without and with a talent, from stamped
   windows (ADR 0551)
 - [`block_charge_strikes`](kinds/block_charge_strikes.md): how many real blocks a block-charge aura lasts without and
@@ -2430,8 +2589,13 @@ every module imports, names its kind and has a test file); its page is `docs/kin
   0592)
 - [`shot_ramp`](kinds/shot_ramp.md): each shot of a chained channel against its first, by the stacks the earlier
   shots added (ADR 0910, provisional)
+- [`spawn_front`](kinds/spawn_front.md): a summoned creature without an owner GUID stands in front of its caster,
+  from the caster's position and facing and a relocation onto the creature (ADR 1488, provisional)
 - [`spawn_fuse`](kinds/spawn_fuse.md): the time from a summoned creature's first spawn to its first fuse cast,
-  read on an encounter timeline (ADR 0602)
+  read on an encounter timeline (ADR 0602; owner fuse, talent-less and anchored forms ADR 1487, provisional)
+- [`spawn_placement`](kinds/spawn_placement.md): how many owned creatures a cast, talent or kill summons, each copy's
+  distance to the target within a DBC radius and its victim, against an uncast, unlearned or critter-kill arm (ADR 1477,
+  provisional)
 - [`strike_bursts`](kinds/strike_bursts.md): a minion's scripted strikes per Command at falling dummy health (ADR 0383)
 - [`summon_edge`](kinds/summon_edge.md): a summon-centred field or pulse bracketed by two players placed at its edge
   from the summon itself, with the layout read back (ADR 1111, provisional)
@@ -2492,6 +2656,8 @@ Options with a module:
   read, the named point `model` (ADR 0588)
 - [`phase_aura_amounts`](metric_delta_options/phase_aura_amounts.md): an effect amount on a phase or after aura
   fixture, the second named point `phase_steps` (ADR 0585)
+- [`swing_phase_aura_amounts`](metric_delta_options/swing_phase_aura_amounts.md): the `phase_aura_amounts` steps in
+  each auto-attack phase too, opt-in, the named point `attack_phase_steps` (ADR 1470, provisional)
 - [`extra_corpses`](metric_delta_options/extra_corpses.md): more corpse fixtures, each killed by its own setup cast
   in the treatment phase (ADR 0620)
 - [`area_dummies`](metric_delta_options/area_dummies.md): more dummies beside the dummy, struck by an area cast and
@@ -2504,6 +2670,27 @@ Options with a module:
   cast only, the fourth named point `after_trigger_steps` (ADR 0606)
 - [`strike_landed`](metric_delta_options/strike_landed.md): the strike's damage logs read after the after reading, no
   landed strike is unmeasured, the fifth named point `verdict` (ADR 0625)
+- [`owned_damage_landed`](metric_delta_options/owned_damage_landed.md): the damage the caster's creatures of one entry
+  dealt, read after each reading, an after phase that adds less than `least` is unmeasured (ADR 1401, provisional)
+- [`setup_only_before`](metric_delta_options/setup_only_before.md): with `setup_in_before`, the setup casts are made
+  in the before phase only, the after phase casts the trigger on the state they left (ADR 1403, provisional)
+- [`ghost_before_after_read`](metric_delta_options/ghost_before_after_read.md): the caster dies and releases its
+  spirit after the after phase's trigger, the after reading of the ghost is the last step (ADR 1406, provisional)
+- [`after_trigger_auras`](metric_delta_options/after_trigger_auras.md): auras set right after each trigger cast, no
+  cast step, such as the caster's periodic damage on the dummy (ADR 1407, provisional)
+- [`dummy_walk_out`](metric_delta_options/dummy_walk_out.md): a movable dummy runs out by a stated offset in the uncast
+  before phase and after the trigger, back before it, the caster-to-dummy distance read (ADR 1408, provisional)
+- [`ally_setup_casts`](metric_delta_options/ally_setup_casts.md): a grouped ally of the caster's class casts stated
+  spells at itself for real in the after phase only, before the trigger (ADR 1409, provisional)
+- [`lurker`](metric_delta_options/lurker.md): a second stationary creature with self-set auras, the caster's
+  `can_detect` of it or its `can_detect` of the caster (ADR 1410, provisional)
+- [`far_target`](metric_delta_options/far_target.md): a second stationary creature at a stated x offset; the caster
+  moves to it in relocate steps of at most 20 yd right before the one trigger cast, which targets it (ADR 1428,
+  provisional)
+- [`aura_state_before_trigger`](metric_delta_options/aura_state_before_trigger.md): a wait of at least 100 ms, then
+  a unit's `has_aura_state` read right before each trigger cast, a mismatch is unmeasured (ADR 1414, provisional)
+- [`target_reaction`](metric_delta_options/target_reaction.md): the dummy's react state, defensive or aggressive
+  instead of the harness's passive default (ADR 1417, provisional)
 - [`vehicle_landed`](metric_delta_options/vehicle_landed.md): the strike spell's aura applications on the caster
   counted outside every timed interval, a phase whose strikes did not all apply is unmeasured (ADR 1231)
 - [`before_aura_absent`](metric_delta_options/before_aura_absent.md): an aura the owned creature must not hold at
@@ -2519,6 +2706,11 @@ Options with a module:
   trigger cast to the reading after it (ADR 0731)
 - [`relocate_during_wait`](metric_delta_options/relocate_during_wait.md): the caster moved back and forth at fixed
   intervals after each trigger cast, through the named point `after_trigger_steps` (ADR 0993)
+- [`teleport_site`](metric_delta_options/teleport_site.md): the caster teleported once, right after the base steps,
+  to cited coordinates, such as a flying area for a flight form (ADR 1474, provisional)
+- [`submerge_arms`](metric_delta_options/submerge_arms.md): pairs `teleport_site` at surface water with an identical
+  `control` player arm, submerges both by `dive_dz` (after casting the form on `caster` only), proves submersion on
+  both arms and form survival on `caster`, and checks `SMSG_START_MIRROR_TIMER` (473, `BREATH_TIMER = 1`)
 - [`player_attack_power`](metric_delta_options/player_attack_power.md): the caster's attack-power fixture; with
   `player_spell_power` `hit_arm`, the spell power a hit ran at recorded on its verdict (ADR 0734)
 - [`caster_avoidance`](metric_delta_options/caster_avoidance.md): the caster's dodge and parry set right before each
