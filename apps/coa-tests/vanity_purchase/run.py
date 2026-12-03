@@ -208,7 +208,7 @@ struct Cosmetics
     std::shared_ptr<PlayerCollectionState> state=std::make_shared<PlayerCollectionState>();
     std::vector<std::pair<uint32, bool>> collected; std::vector<uint32> delivered; uint32 rejected=0;
     std::shared_ptr<PlayerCollectionState> GetState(Player*) { return state; }
-    static bool IsWithheldVanityItem(uint32 itemId) { return itemId==700; }
+    static bool IsWithheldVanityItem(Player const*, uint32 itemId) { return itemId==700; }
     static bool IsBankVanityItem(uint32 itemId) { return itemId==800; }
     void RejectClientPacket(uint32 account, WorldPacket const&, std::string_view) { assert(account==9); ++rejected; }
     void DeliverVanityItem(Player*, uint32 itemId) { delivered.push_back(itemId); }
