@@ -100,9 +100,9 @@ namespace
         return AscensionFreepick::IsFreepickHero(player) || AscensionWarcraftReborn::IsRebornCharacter(player);
     }
 
-    bool SellsAltars()
+    bool SellsAltars(Player const* player)
     {
-        return AscensionFreepick::RealmOffersMysticAltars();
+        return AscensionFreepick::OffersMysticEnchants(player);
     }
 
     void SendMainMenu(Player* player, Creature* creature)
@@ -112,7 +112,7 @@ namespace
         AddOption(player, "inv_axe_09", "Heirlooms |cffFF0000(Requires a level 60)|r", ACTION_HEIRLOOMS);
         if (SellsScrolls(player))
             AddOption(player, "inv_misc_scrollunrolled01c", "Mystic Scrolls", ACTION_MYSTIC_SCROLLS);
-        if (SellsAltars())
+        if (SellsAltars(player))
             AddOption(player, "ability_racial_arcaneaffinity", "Altars", ACTION_ALTARS);
         AddOption(player, "Mail_GMIcon", "Upgrade Worldforged Weapons", ACTION_WEAPONS);
         AddOption(player, "Mail_GMIcon", "Upgrade Worldforged Armor", ACTION_ARMOUR);
@@ -173,7 +173,7 @@ public:
                 player->GetSession()->SendListInventory(creature->GetGUID(), HEIRLOOMS);
                 return true;
             case ACTION_ALTARS:
-                if (!SellsAltars())
+                if (!SellsAltars(player))
                     break;
                 CloseGossipMenuFor(player);
                 player->GetSession()->SendListInventory(creature->GetGUID(), ALTARS);

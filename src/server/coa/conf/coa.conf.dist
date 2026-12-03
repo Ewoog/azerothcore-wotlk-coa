@@ -325,6 +325,20 @@ CoA.RealmType = "live"
 
 CoA.ClassModel = "coa"
 
+#
+#    CoA.ClasslessHero
+#        Description: On a Conquest of Azeroth realm (CoA.ClassModel = "coa"), let Hero characters
+#                     (class 10) play free-pick beside the CoA classes. Heroes pick abilities and
+#                     talents in Character Advancement and use Mystic Enchants, scroll drops and
+#                     altars; CoA classes keep their own rules. Character select shows the Hero
+#                     creator to an account whose last played character was a Hero; .classless
+#                     switches it. Class 10 is then never mapped to warrior. Restart to apply.
+#        Default:     0 - (Disabled)
+#                     1 - (Enabled)
+#
+
+CoA.ClasslessHero = 0
+
 # Enable spell 86000's passive 15% unmounted running-speed aura on this realm.
 # Stronger ordinary running-speed auras replace its bonus; they do not add to it.
 # Mount, swim and flight speeds are unchanged. Requires a worldserver restart.

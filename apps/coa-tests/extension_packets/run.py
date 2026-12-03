@@ -96,8 +96,8 @@ def main():
         ('WITHHELD_VANITY', '\n'.join([
             (re.search(r'static constexpr std::array<uint32, \d+> MysticAltarVanityItems = [^;]+;', compat) or [''])[0],
             'bool IsBrokenCosmeticPetToken(uint32) const { return false; }',
-            method_or(compat, 'bool IsWithheldVanityItem(uint32 itemId)',
-                      'bool IsWithheldVanityItem(uint32) const { return false; }'),
+            method_or(compat, 'bool IsWithheldVanityItem(Player const* player, uint32 itemId)',
+                      'bool IsWithheldVanityItem(Player const*, uint32) const { return false; }'),
         ])),
         ('BANK_VANITY', '\n'.join([re.search(r'static constexpr std::array<uint32, \d+> BankVanityItems = [^;]+;',
                                              compat)[0]] + [method(compat, signature) for signature in (

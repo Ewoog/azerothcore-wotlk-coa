@@ -27,6 +27,7 @@
 #include "World.h"
 #include <algorithm>
 #include <array>
+#include <mutex>
 #include <string_view>
 #include <unordered_set>
 
@@ -65,7 +66,9 @@ constexpr uint16 SMSG_CHARACTER_ADVANCEMENT_KNOWN_ENTRIES = 0x0726;
 
 Catalog Loaded;
 Realm CurrentRealm;
+Realm PickRealm;
 bool Classless = false;
+bool HeroOnCoARealm = false;
 bool MysticAltars = false;
 bool Reborn = false;
 
@@ -257,6 +260,37 @@ bool RealmOffersMysticAltars()
     return MysticAltars;
 }
 
+bool RealmMixesHeroWithCoA()
+{
+    return HeroOnCoARealm;
+}
+
+bool OffersMysticEnchants(Player const* player)
+{
+    return MysticAltars || (HeroOnCoARealm && player && IsFreepickHero(player));
+}
+
+namespace
+{
+std::mutex HeroCreatorLock;
+std::unordered_set<std::uint32_t> HeroCreatorAccounts;
+}
+
+bool ShowsHeroCreator(std::uint32_t accountId)
+{
+    std::lock_guard<std::mutex> guard(HeroCreatorLock);
+    return HeroOnCoARealm && HeroCreatorAccounts.contains(accountId);
+}
+
+void SetHeroCreator(std::uint32_t accountId, bool hero)
+{
+    std::lock_guard<std::mutex> guard(HeroCreatorLock);
+    if (hero)
+        HeroCreatorAccounts.insert(accountId);
+    else
+        HeroCreatorAccounts.erase(accountId);
+}
+
 bool IsFreepickHero(Player const* player)
 {
     return Classless && player->getClass() == CLASS_HERO && !AscensionWildcard::IsWildcardHero(player);
@@ -334,20 +368,20 @@ UploadResult ApplyUpload(Player* player, std::vector<AscensionCoATalentState::Kn
     std::vector<Entry> wanted;
     for (AscensionCoATalentState::KnownEntry const& entry : upload)
         wanted.push_back({ entry.EntryId, entry.Rank });
-    return ApplyEntries(player, Build(Loaded, CurrentRealm, player->GetLevel(), StoredEntries(player),
+    return ApplyEntries(player, Build(Loaded, PickRealm, player->GetLevel(), StoredEntries(player),
         player->getClass()), wanted);
 }
 
 UploadResult ApplyGuide(Player* player, std::vector<GuideSpell> const& spells, std::uint32_t primaryStat)
 {
-    Build const base(Loaded, CurrentRealm, player->GetLevel(), StoredEntries(player), player->getClass());
+    Build const base(Loaded, PickRealm, player->GetLevel(), StoredEntries(player), player->getClass());
     std::vector<Entry> kept;
     for (Entry const& entry : base.Entries())
         if (Row const* row = Loaded.Find(entry.EntryId); row && (row->Group == 1 || row->Has(ROW_RETAINED) ||
             (row->Has(ROW_AUTOMATIC) && !row->AECost && !row->TECost)))
             kept.push_back(entry);
-    std::vector<Entry> const wanted = FitGuide(Loaded, CurrentRealm, player->GetLevel(), player->getClass(),
-        GuideEntries(Loaded, CurrentRealm, player->GetLevel(), player->getClass(), spells, primaryStat), kept);
+    std::vector<Entry> const wanted = FitGuide(Loaded, PickRealm, player->GetLevel(), player->getClass(),
+        GuideEntries(Loaded, PickRealm, player->GetLevel(), player->getClass(), spells, primaryStat), kept);
     UploadResult const result = ApplyEntries(player, base, wanted);
     if (std::string_view(result.Result) == UPDATE_RESULTS[UPDATE_OK])
         SendSpecializationState(player);
@@ -415,7 +449,7 @@ bool SwitchSpecialization(Player* player, std::uint32_t index, std::string& erro
         return false;
 
     std::vector<Entry> const before = StoredEntries(player);
-    Build next(Loaded, CurrentRealm, player->GetLevel(), StoredEntries(player, SpecializationBuildSetting(index)),
+    Build next(Loaded, PickRealm, player->GetLevel(), StoredEntries(player, SpecializationBuildSetting(index)),
         player->getClass());
     next.AutoLearn(UnitRules(player));
     Store(player, before, SpecializationBuildSetting(previous));
@@ -493,7 +527,7 @@ void Synchronize(Player* player)
     if (!player->HasSpell(AscensionWildcard::SPECIALIZATION_SWAP_SPELLS[0]))
         player->learnSpell(AscensionWildcard::SPECIALIZATION_SWAP_SPELLS[0]);
     std::vector<Entry> const stored = StoredEntries(player);
-    Build build(Loaded, CurrentRealm, player->GetLevel(), stored, player->getClass());
+    Build build(Loaded, PickRealm, player->GetLevel(), stored, player->getClass());
     if (build.AutoLearn(UnitRules(player)))
         Store(player, build.Entries());
     SyncSpells(player, stored, build.Entries());
@@ -510,7 +544,7 @@ std::uint32_t InvestedEssence(Player const* player, std::uint32_t classType, std
     constexpr std::uint32_t WHOLE = 1;
     if (!HasFreepickBuild(player))
         return 0;
-    Build const build(Loaded, CurrentRealm, player->GetLevel(), StoredEntries(player), player->getClass());
+    Build const build(Loaded, PickRealm, player->GetLevel(), StoredEntries(player), player->getClass());
     if (classType == WHOLE)
         return talent ? build.GlobalTE(0) : build.GlobalAE(0);
     if (tab == WHOLE)
@@ -571,9 +605,12 @@ public:
     void OnStartup() override
     {
         CurrentRealm = ReadRealm();
-        Classless = sConfigMgr->GetOption<std::string>("CoA.ClassModel", "coa") == "hero";
+        HeroOnCoARealm = CurrentRealm.ConquestOfAzeroth && sConfigMgr->GetOption<bool>("CoA.ClasslessHero", false);
+        Classless = sConfigMgr->GetOption<std::string>("CoA.ClassModel", "coa") == "hero" || HeroOnCoARealm;
         Reborn = CurrentRealm.WarcraftReborn;
-        MysticAltars = (Classless || Reborn) &&
+        PickRealm = CurrentRealm;
+        PickRealm.ConquestOfAzeroth = PickRealm.ConquestOfAzeroth && !HeroOnCoARealm;
+        MysticAltars = ((Classless && !HeroOnCoARealm) || Reborn) &&
             !AscensionWildcard::PlaysWildcard(sConfigMgr->GetOption<std::string>("CoAChallenges.GameModes.Realm", ""));
         if (CurrentRealm.ConquestOfAzeroth)
             sGameEventMgr->StartInternalEvent(COA_CLASS_TRAINERS_EVENT);
@@ -599,8 +636,24 @@ public:
         };
         static ChatCommandTable commandTable = {
             { "ca2", advancementTable },
+            { "classless", HandleClassless, SEC_PLAYER, Console::No },
         };
         return commandTable;
+    }
+
+    static bool HandleClassless(ChatHandler* handler, Optional<bool> hero)
+    {
+        if (!HeroOnCoARealm)
+        {
+            handler->SendErrorMessage("This realm has no classless Hero characters.");
+            return false;
+        }
+        std::uint32_t const accountId = handler->GetSession()->GetAccountId();
+        bool const showHero = hero.value_or(!ShowsHeroCreator(accountId));
+        SetHeroCreator(accountId, showHero);
+        handler->PSendSysMessage("Character creation will offer {} after you log out to the character list.",
+            showHero ? "the classless Hero" : "the Conquest of Azeroth classes");
+        return true;
     }
 
     static bool HandleAddEntry(ChatHandler* handler, Acore::ChatCommands::PlayerIdentifier target, uint32 entryId)

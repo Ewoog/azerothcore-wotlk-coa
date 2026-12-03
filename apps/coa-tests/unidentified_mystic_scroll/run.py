@@ -19,7 +19,7 @@ def main():
     enchant = (ROOT / 'src/server/coa/AscensionMysticEnchant.cpp').read_text(encoding='utf-8')
     check = block(enchant, 'SpellCastResult CheckReveal()', 'void Reveal(')
     assert 'scroll->GetEntry() != UNIDENTIFIED_MYSTIC_SCROLL' in check, 'only the Common scroll reveals'
-    assert '!AscensionFreepick::RealmOffersMysticAltars() || IsConquestOfAzerothClass(player->getClass())' in check, \
+    assert '!AscensionFreepick::OffersMysticEnchants(player) || IsConquestOfAzerothClass(player->getClass())' in check, \
         'nothing is revealed where Mystic Enchants are not played'
     assert '!player->GetFreeInventorySpace()' in check, 'a full bag keeps the scroll'
 
@@ -29,7 +29,7 @@ def main():
 
     drops = block(enchant, 'class AscensionMysticEnchantScrollDrops', 'class AscensionMysticEnchantWorld')
     assert 'constexpr float SCROLL_DROP_CHANCE = 4.0f;' in enchant and 'constexpr uint8 SCROLL_DROP_MIN_LEVEL = 10;' in enchant
-    assert '!AscensionFreepick::RealmOffersMysticAltars()' in drops, 'scrolls drop only where Mystic Enchants are played'
+    assert '!AscensionFreepick::OffersMysticEnchants(owner)' in drops, 'scrolls drop only where Mystic Enchants are played'
     assert '&store != &LootTemplates_Creature' in drops and 'LootTemplates_Creature.HaveLootFor(creatureTemplate->lootid)' in drops, \
         'only creatures that drop loot add a scroll'
     assert 'uint32 const level = creatureTemplate->minlevel;' in drops, 'the natural level, not a scaled one'

@@ -26,6 +26,10 @@ struct UploadResult
 Realm ReadRealm();
 bool RealmIsClassless();
 bool RealmOffersMysticAltars();
+bool RealmMixesHeroWithCoA();
+bool OffersMysticEnchants(Player const* player);
+bool ShowsHeroCreator(std::uint32_t accountId);
+void SetHeroCreator(std::uint32_t accountId, bool hero);
 bool IsFreepickHero(Player const* player);
 bool HasFreepickBuild(Player const* player);
 std::vector<AscensionCoATalentState::KnownEntry> KnownEntries(Player const* player);
