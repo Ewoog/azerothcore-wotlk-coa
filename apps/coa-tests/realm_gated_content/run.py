@@ -47,22 +47,32 @@ def check_source():
     startup = freepick[freepick.index('class AscensionFreepickWorld'):]
     assert re.search(r'if \(CurrentRealm\.ConquestOfAzeroth\)\s*sGameEventMgr->StartInternalEvent\(COA_CLASS_TRAINERS_EVENT\);',
                      startup), 'the trainer event starts only on a Conquest of Azeroth realm'
-    assert re.search(r'MysticAltars = \(Classless \|\| Reborn\) &&\s*!AscensionWildcard::PlaysWildcard\(', startup), \
-        'altars are offered on free-pick and Warcraft Reborn realms, not on CoA or Wildcard'
+    assert re.search(r'MysticAltars = \(\(Classless && !HeroOnCoARealm\) \|\| Reborn\) &&\s*'
+                     r'!AscensionWildcard::PlaysWildcard\(', startup), \
+        'altars are offered realm-wide on free-pick and Warcraft Reborn realms, not on CoA or Wildcard'
+    offers = freepick[freepick.index('bool OffersMysticEnchants(Player const* player)'):]
+    assert 'return MysticAltars || (HeroOnCoARealm && player && IsFreepickHero(player));' in offers[:offers.index('}')], \
+        'a CoA realm with classless Heroes offers Mystic Enchants to those Heroes only'
+    assert re.search(r'HeroOnCoARealm = CurrentRealm\.ConquestOfAzeroth && '
+                     r'sConfigMgr->GetOption<bool>\("CoA\.ClasslessHero", false\);', startup)
+    assert 'PickRealm.ConquestOfAzeroth = PickRealm.ConquestOfAzeroth && !HeroOnCoARealm;' in startup, \
+        'Heroes on a CoA realm pick from the Hero Character Advancement entries'
 
     guardian = (ROOT / 'modules/mod-worldforged-upgrades/src/WorldforgedGuardian.cpp').read_text(encoding='utf-8')
-    sells = guardian[guardian.index('bool SellsAltars()'):]
-    assert 'return AscensionFreepick::RealmOffersMysticAltars();' in sells[:sells.index('}')]
+    sells = guardian[guardian.index('bool SellsAltars(Player const* player)'):]
+    assert 'return AscensionFreepick::OffersMysticEnchants(player);' in sells[:sells.index('}')]
 
     compat = (ROOT / 'src/server/coa/AscensionCompat.cpp').read_text(encoding='utf-8')
     send = compat[compat.index('void SendVanityCollection('):]
     send = send[:send.index('SendPacket(&packet)')]
     assert 'IsWithheldVanityItem' in send, 'withheld altars are not reported as owned'
     deliver = compat[compat.index('is not present in this client build.'):]
-    assert deliver.index('IsWithheldVanityItem(itemId)') < deliver.index('bool const entitled'), \
+    assert deliver.index('IsWithheldVanityItem(player, itemId)') < deliver.index('bool const entitled'), \
         'withheld altars cannot be delivered'
 
-    altars = {int(v) for v in re.search(r'MysticAltarVanityItems = \{([^}]*)\}', compat)[1].replace(' ', '').split(',') if v.strip()}
+    header = (ROOT / 'src/server/coa/AscensionFreepick.h').read_text(encoding='utf-8')
+    listed = re.search(r'MYSTIC_ALTAR_ITEMS = \{([^}]*)\}', header)[1]
+    altars = {int(v) for v in re.sub(r'\s', '', listed).split(',') if v}
     store = GUARDIAN_SQL.read_text(encoding='utf-8')
     sold = set()
     for row in re.finditer(r'\(\s*9781012\s*,\s*\d+\s*,\s*(\d+)', store):
@@ -77,7 +87,7 @@ def check_scrolls():
     assert 'return item == UNTARNISHED_MYSTIC_SCROLL || (Ready && Loaded.FindItem(item));' in scroll[:scroll.index('}')]
     roll = enchant[enchant.index('bool OnItemRoll('):]
     roll = roll[:roll.index('return true;')]
-    pattern = (r'if \(!item->reference && !AscensionFreepick::RealmOffersMysticAltars\(\) && '
+    pattern = (r'if \(!item->reference && !AscensionFreepick::OffersMysticEnchants\(player\) && '
                r'IsMysticScroll\(item->itemid\)\)\s*chance = 0\.0f;')
     assert re.search(pattern, roll), 'a scroll never drops where Mystic Enchants are not played'
     assert 'GLOBALHOOK_ON_ITEM_ROLL' in enchant and 'new AscensionMysticEnchant::AscensionMysticEnchantLoot();' in enchant

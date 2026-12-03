@@ -412,7 +412,12 @@ void HandleStatQuery(WorldSession*, WorldPacket const& packet)
 namespace AscensionFreepick
 {
 bool MysticAltars = false;
-bool RealmOffersMysticAltars() { return MysticAltars; }
+bool MixesHero = false;
+std::unordered_set<uint32> HeroCreatorAccounts;
+bool OffersMysticEnchants(Player const*) { return MysticAltars; }
+bool MysticAltarItemAvailable(uint32 itemId) { return MysticAltars || itemId != 2903513; }
+bool RealmMixesHeroWithCoA() { return MixesHero; }
+bool ShowsHeroCreator(uint32 accountId) { return MixesHero && HeroCreatorAccounts.contains(accountId); }
 }
 
 void RefreshAscensionLfgObjectiveDungeon(Player*) { }
@@ -520,12 +525,13 @@ RealmInfo Decode(WorldPacket packet)
     return info;
 }
 
-RealmInfo SendRealmInfo(std::string const& realmType, std::string const& classModel)
+RealmInfo SendRealmInfo(std::string const& realmType, std::string const& classModel,
+    Optional<bool> classlessHero = std::nullopt)
 {
     ascensionCompatConfig.RealmType = realmType;
     ascensionCompatConfig.ClassModel = classModel;
     WorldSession session;
-    AscensionCollectionService::Instance().SendRealmInfo(&session);
+    AscensionCollectionService::Instance().SendRealmInfo(&session, "char-select", classlessHero);
     assert(session.Sent.size() == 1 && session.Sent[0].GetOpcode() == 0x09BC);
     return Decode(session.Sent[0]);
 }
@@ -557,6 +563,23 @@ void TestRealmInfo()
                 info.Name == realm.Name;
         }
     Check(allowedEverywhere, "every realm type and class model allows add-ons and names the realm");
+
+    std::vector<uint8> const coaFlags{1, 0, 0, 0, 0, 0, 1, 0};
+    std::vector<uint8> const heroFlags{1, 0, 0, 0, 0, 0, 0, 0};
+    Check(SendRealmInfo("live", "coa", true).Flags == coaFlags,
+        "a CoA realm without classless Heroes never shows the Hero creator");
+    AscensionFreepick::MixesHero = true;
+    Check(SendRealmInfo("live", "coa").Flags == coaFlags,
+        "an account that has not chosen the Hero creator keeps the CoA creator");
+    Check(SendRealmInfo("live", "coa", true).Flags == heroFlags,
+        "a classless Hero on a mixed realm is sent the free-pick class model");
+    Check(SendRealmInfo("live", "coa", false).Flags == coaFlags,
+        "a CoA character on a mixed realm is sent the CoA class model");
+    AscensionFreepick::HeroCreatorAccounts.insert(WorldSession().GetAccountId());
+    Check(SendRealmInfo("live", "coa").Flags == heroFlags,
+        "an account that chose the Hero creator sees it at character select");
+    AscensionFreepick::HeroCreatorAccounts.clear();
+    AscensionFreepick::MixesHero = false;
 }
 
 std::vector<uint32> SentGameModes(uint32 mask)

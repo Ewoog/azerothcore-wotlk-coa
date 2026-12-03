@@ -6804,9 +6804,11 @@ public:
         return !creature || !creature->IsTameable(true);
     }
 
-    [[nodiscard]] bool IsWithheldVanityItem(uint32 itemId) const
+    [[nodiscard]] bool IsWithheldVanityItem(Player const* player, uint32 itemId) const
     {
-        return !AscensionFreepick::MysticAltarItemAvailable(itemId) || IsBrokenCosmeticPetToken(itemId);
+        bool const withheldAltar = !AscensionFreepick::OffersMysticEnchants(player) &&
+            !AscensionFreepick::MysticAltarItemAvailable(itemId);
+        return withheldAltar || IsBrokenCosmeticPetToken(itemId);
     }
 
     [[nodiscard]] static bool IsBrokenCompanionSpell(uint32 spellId)
@@ -7330,7 +7332,7 @@ public:
       return;
     }
 
-    if (IsWithheldVanityItem(itemId))
+    if (IsWithheldVanityItem(player, itemId))
     {
       ChatHandler(player->GetSession())
           .SendSysMessage("Mystic Enchanting altars are not available on this realm.");
@@ -7417,7 +7419,7 @@ public:
     std::size_t vanityBefore = state->OwnedVanityItems.size();
     std::size_t unsummonable = 0;
     for (uint32 itemId : _allVanityItemIds) {
-      if (IsWithheldVanityItem(itemId))
+      if (IsWithheldVanityItem(player, itemId))
         continue;
 
       if (IsUnsummonableCompanion(itemId)) {
@@ -8545,7 +8547,7 @@ private:
 
         ChatHandler handler(player->GetSession());
         auto vanityItr = _vanityItems.find(itemId);
-        if (vanityItr == _vanityItems.end() || IsWithheldVanityItem(itemId) ||
+        if (vanityItr == _vanityItems.end() || IsWithheldVanityItem(player, itemId) ||
             !IsVanityItemOffered(player, vanityItr->second))
         {
             handler.SendSysMessage("That item is not sold on this realm.");
@@ -8697,11 +8699,16 @@ private:
 
 public:
   void SendRealmInfo(Player *player) {
-    if (player && player->GetSession())
-      SendRealmInfo(player->GetSession(), player->GetName());
+    if (!player || !player->GetSession())
+      return;
+    if (AscensionFreepick::RealmMixesHeroWithCoA() && !player->GetSession()->IsBot())
+      AscensionFreepick::SetHeroCreator(player->GetSession()->GetAccountId(),
+                                        AscensionFreepick::IsFreepickHero(player));
+    SendRealmInfo(player->GetSession(), player->GetName(), AscensionFreepick::IsFreepickHero(player));
   }
 
-  void SendRealmInfo(WorldSession *session, std::string const &who = "char-select") {
+  void SendRealmInfo(WorldSession *session, std::string const &who = "char-select",
+                     Optional<bool> classlessHero = std::nullopt) {
     if (!session)
       return;
 
@@ -8713,8 +8720,9 @@ public:
     for (uint8 type = 0; type < REALM_TYPE_COUNT; ++type)
       flags[type] = (realmTypes >> type) & 1;
 
-    std::string const model = ascensionCompatConfig.GetConfigValue<std::string>(
-        AscensionCompatConfig::CLASS_MODEL);
+    bool const hero = classlessHero.value_or(AscensionFreepick::ShowsHeroCreator(session->GetAccountId()));
+    std::string const model = AscensionFreepick::RealmMixesHeroWithCoA() && hero ? "hero" :
+        ascensionCompatConfig.GetConfigValue<std::string>(AscensionCompatConfig::CLASS_MODEL);
     if (model == "coa")
       flags[REALM_CREATION_FLAG_CONQUEST_OF_AZEROTH] = 1;
     else if (model == "wcr")
@@ -8972,10 +8980,11 @@ private:
       vanityItems.assign(state.OwnedVanityItems.begin(),
                          state.OwnedVanityItems.end());
 
-    vanityItems.erase(std::remove_if(vanityItems.begin(), vanityItems.end(), [this](uint32 itemId)
+    vanityItems.erase(std::remove_if(vanityItems.begin(), vanityItems.end(), [this, player](uint32 itemId)
         {
             auto itr = _vanityItems.find(itemId);
-            return IsWithheldVanityItem(itemId) || (itr != _vanityItems.end() && IsConsumableVanityItem(itr->second));
+            return IsWithheldVanityItem(player, itemId) ||
+                (itr != _vanityItems.end() && IsConsumableVanityItem(itr->second));
         }), vanityItems.end());
     std::sort(vanityItems.begin(), vanityItems.end());
     vanityItems.erase(std::unique(vanityItems.begin(), vanityItems.end()), vanityItems.end());

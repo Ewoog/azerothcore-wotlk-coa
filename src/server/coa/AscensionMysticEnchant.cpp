@@ -1005,9 +1005,9 @@ class AscensionMysticEnchantLoot final : public GlobalScript
 public:
     AscensionMysticEnchantLoot() : GlobalScript("AscensionMysticEnchantLoot", { GLOBALHOOK_ON_ITEM_ROLL }) { }
 
-    bool OnItemRoll(Player const*, LootStoreItem const* item, float& chance, Loot&, LootStore const&) override
+    bool OnItemRoll(Player const* player, LootStoreItem const* item, float& chance, Loot&, LootStore const&) override
     {
-        if (!item->reference && !AscensionFreepick::RealmOffersMysticAltars() && IsMysticScroll(item->itemid))
+        if (!item->reference && !AscensionFreepick::OffersMysticEnchants(player) && IsMysticScroll(item->itemid))
             chance = 0.0f;
         return true;
     }
@@ -1112,7 +1112,7 @@ class spell_ascension_unidentified_mystic_scroll : public SpellScript
         Item* scroll = GetCastItem();
         if (!player || !scroll || scroll->GetEntry() != UNIDENTIFIED_MYSTIC_SCROLL)
             return SPELL_FAILED_DONT_REPORT;
-        if (!Ready || !AscensionFreepick::RealmOffersMysticAltars() || IsConquestOfAzerothClass(player->getClass()))
+        if (!Ready || !AscensionFreepick::OffersMysticEnchants(player) || IsConquestOfAzerothClass(player->getClass()))
         {
             ChatHandler(player->GetSession()).SendSysMessage("Mystic Enchants are not available on this realm.");
             return SPELL_FAILED_DONT_REPORT;
@@ -1158,7 +1158,8 @@ public:
         bool, uint16 lootMode) override
     {
         if (!loot || !owner || personal || &store != &LootTemplates_Creature || !(lootMode & LOOT_MODE_DEFAULT) ||
-            !AscensionFreepick::RealmOffersMysticAltars() || !owner->GetMap() || loot->items.size() >= MAX_NR_LOOT_ITEMS)
+            !AscensionFreepick::OffersMysticEnchants(owner) || !owner->GetMap() ||
+            loot->items.size() >= MAX_NR_LOOT_ITEMS)
             return;
         Creature const* creature = owner->GetMap()->GetCreature(loot->sourceWorldObjectGUID);
         if (!creature || creature->IsPet() || creature->GetCharmerOrOwnerGUID() ||
