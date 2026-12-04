@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "AscensionGuardianTravelPolicy.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionNecromancer.h"
 #include "Config.h"
 #include "Creature.h"
@@ -228,7 +229,7 @@ void Arrive(Player* player, TravelNote const& note)
                 break;
         }
     }
-    if (player->getClass() == CLASS_NECROMANCER)
+    if (PlaysClass(player, CLASS_NECROMANCER))
         AscensionNecromancer::Sync(player);
     LOG_DEBUG("coa", "Traveling guardians for {}: {} kept, {} moved, {} made again, {} not carried",
               player->GetName(), kept, moved, made, lost);
@@ -280,7 +281,7 @@ void NoteGuardians(Player* player, uint32 map, float x, float y, float z, uint32
     note.capturedMs = uint64(GameTime::GetGameTimeMS().count());
     note.keepCombat = (options & TELE_TO_NOT_LEAVE_COMBAT) != 0;
     std::vector<TempSummon*> units;
-    bool const necromancer = player->getClass() == CLASS_NECROMANCER;
+    bool const necromancer = PlaysClass(player, CLASS_NECROMANCER);
     if (necromancer)
         for (Creature* unit : AscensionNecromancer::Minions(player))
             if (TempSummon* summon = unit->ToTempSummon())

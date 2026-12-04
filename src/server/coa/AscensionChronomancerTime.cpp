@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "AscensionBattlegroundCombat.h"
+#include "AscensionHeroClasses.h"
 #include "CellImpl.h"
 #include "DBCStores.h"
 #include "GridNotifiers.h"
@@ -69,7 +70,7 @@ constexpr int32 PrivatePeriodicSpellPowerCoefficientPct = 40;
 Player* Chronomancer(Unit* caster)
 {
     Player* player = caster ? caster->ToPlayer() : nullptr;
-    return player && player->getClass() == CLASS_CHRONOMANCER ? player : nullptr;
+    return player && PlaysClass(player, CLASS_CHRONOMANCER) ? player : nullptr;
 }
 
 bool IsRank(uint32 spell, uint32 root)
@@ -507,7 +508,7 @@ public:
     void ModifySpellEffectBaseValue(Unit const* caster, SpellInfo const* info, uint8 index, float& value) override
     {
         Player* player = caster && caster->IsPlayer() ? caster->GetSpellModOwner() : nullptr;
-        if (!player || player->getClass() != CLASS_CHRONOMANCER || !info ||
+        if (!player || !PlaysClass(player, CLASS_CHRONOMANCER) || !info ||
             info->Id != SingularityCoreTrigger || index != EFFECT_0 ||
             info->Effects[EFFECT_0].Effect != SPELL_EFFECT_NORMALIZED_WEAPON_DMG)
             return;

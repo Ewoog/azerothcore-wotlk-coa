@@ -83,6 +83,7 @@
 #include "WorldPacket.h"
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <limits>
 
@@ -2562,7 +2563,7 @@ uint32 Unit::CalcArmorReducedDamage(Unit const* attacker, Unit const* victim, co
         ignoreArmorPct += attacker->GetAscensionConditionalCombatModifier(
             victim, spellInfo, ASCENSION_CONDITIONAL_IGNORE_ARMOR);
 
-        if (attacker->IsPlayer() && attacker->getClass() == CLASS_TINKER && spellInfo &&
+        if (attacker->IsPlayer() && attacker->PlaysClass(CLASS_TINKER) && spellInfo &&
             spellInfo->SpellFamilyName == 34 && (spellInfo->SpellFamilyFlags & flag96(16,0,256)) &&
             attacker->HasAura(707254))
         {
@@ -2604,7 +2605,7 @@ uint32 Unit::CalcArmorReducedDamage(Unit const* attacker, Unit const* victim, co
         {
             Pet const* pet = static_cast<Pet const*>(attacker);
             constexpr uint32 PrimalistSharpenedClawsPet = 572125;
-            if (Player const* owner = pet->GetOwner(); owner && owner->getClass() == CLASS_WILDWALKER)
+            if (Player const* owner = pet->GetOwner(); owner && owner->PlaysClass(CLASS_WILDWALKER))
                 if (AuraEffect const* claws = pet->GetAuraEffect(PrimalistSharpenedClawsPet, EFFECT_1, owner->GetGUID()))
                     // Use the pet's own stacks with the same native cap as the player's buff.
                     // The owner's rating and armor-penetration aura are not inherited again.
@@ -3109,7 +3110,7 @@ void Unit::CalcHealAbsorb(HealInfo& healInfo)
             continue;
 
         // Life For Power converts a fraction of every heal, not a finite twenty-point healing absorb.
-        if ((*i)->GetId() == 705746 && healInfo.GetTarget()->getClass() == CLASS_NECROMANCER)
+        if ((*i)->GetId() == 705746 && healInfo.GetTarget()->PlaysClass(CLASS_NECROMANCER))
         {
             Unit* target = healInfo.GetTarget();
             int32 stored = 0;
@@ -3878,7 +3879,7 @@ SpellMissInfo Unit::MeleeSpellHitResult(Unit* victim, SpellInfo const* spellInfo
     uint32 roll = urand (0, 10000);
 
     uint32 missChance = uint32(MeleeSpellMissChance(victim, attType, skillDiff, spellInfo->Id) * 100.0f);
-    if (IsPlayer() && getClass() == CLASS_STARCALLER && HasAura(802203))
+    if (IsPlayer() && PlaysClass(CLASS_STARCALLER) && HasAura(802203))
         missChance = 0;
     // Roll miss
     uint32 tmp = missChance;
@@ -3887,7 +3888,7 @@ SpellMissInfo Unit::MeleeSpellHitResult(Unit* victim, SpellInfo const* spellInfo
 
     bool canDodge = !spellInfo->HasAttribute(SPELL_ATTR7_NO_ATTACK_DODGE);
     bool canParry = !spellInfo->HasAttribute(SPELL_ATTR7_NO_ATTACK_PARRY);
-    if (IsPlayer() && getClass() == CLASS_PROPHET && HasAura(705966) &&
+    if (IsPlayer() && PlaysClass(CLASS_PROPHET) && HasAura(705966) &&
         (HasAura(800841) || HasAura(803183)))
         canDodge = canParry = false;
     bool canBlock = spellInfo->HasAttribute(SPELL_ATTR3_COMPLETELY_BLOCKED) && !spellInfo->HasAttribute(SPELL_ATTR0_CU_DIRECT_DAMAGE);
@@ -4140,7 +4141,7 @@ SpellMissInfo Unit::MagicSpellHitResult(Unit* victim, SpellInfo const* spellInfo
     bool const classic = IsClassicPlusCombat(this, victim);
 
     int32 tmp = 10000 - HitChance;
-    if (IsPlayer() && getClass() == CLASS_STARCALLER && HasAura(802203))
+    if (IsPlayer() && PlaysClass(CLASS_STARCALLER) && HasAura(802203))
         tmp = 0;
 
     int32 rand = irand(1, 10000); // Needs to be  1 to 10000 to avoid the 1/10000 chance to miss on 100% hit rating
@@ -4575,7 +4576,7 @@ int32 Unit::GetAscensionConditionalCombatModifier(Unit const* victim, SpellInfo 
             return false;
 
         int32 condition = effect->GetMiscValueB();
-        if (getClass() == CLASS_NECROMANCER && !creature && condition == AURA_STATE_FROZEN)
+        if (PlaysClass(CLASS_NECROMANCER) && !creature && condition == AURA_STATE_FROZEN)
         {
             Spell const* cast = ToPlayer()->m_spellModTakingSpell;
             Aura const* periodic = spellInfo ? victim->GetAura(spellInfo->Id, GetGUID()) : nullptr;
@@ -4586,7 +4587,7 @@ int32 Unit::GetAscensionConditionalCombatModifier(Unit const* victim, SpellInfo 
         // Reviewed disease selector: a disease of the caster's own family on the victim. The Necromancer's
         // Fiend contract and the Bloodmage's Blood Plague both express "against Diseased targets" as 31.
         if (!creature && condition == 31 &&
-            (getClass() == CLASS_NECROMANCER || getClass() == CLASS_SON_OF_ARUGAL))
+            (PlaysClass(CLASS_NECROMANCER) || PlaysClass(CLASS_SON_OF_ARUGAL)))
             for (auto const& [key, application] : victim->GetAppliedAuras())
                 if (Aura const* aura = application->GetBase(); aura->GetCasterGUID() == GetGUID() &&
                     aura->GetSpellInfo()->SpellFamilyName == uint32(getClass()) + 6 &&
@@ -5133,23 +5134,23 @@ bool Unit::CanCastSpellWhileMoving(SpellInfo const* info) const
     // Ascension Fire Walk With Me (Warcraft Reborn Mystic Enchant): "your Scorch can be cast while moving"
     if (IsPlayer() && info->SpellFamilyName == SPELLFAMILY_MAGE && (info->SpellFamilyFlags[0] & 0x10) && HasAura(1584166))
         return true;
-    if (IsPlayer() && getClass() == CLASS_STARCALLER &&
+    if (IsPlayer() && PlaysClass(CLASS_STARCALLER) &&
         (info->Id == 801990 || info->Id == 802682 || (HasAura(704772) && !info->IsPositive())))
         return true;
-    if (IsPlayer() && getClass() == CLASS_DEMON_HUNTER && info->Id == 800206)
+    if (IsPlayer() && PlaysClass(CLASS_DEMON_HUNTER) && info->Id == 800206)
         return true;
-    if (getClass() == CLASS_WITCH_DOCTOR && info->SpellFamilyName == 19 &&
+    if (PlaysClass(CLASS_WITCH_DOCTOR) && info->SpellFamilyName == 19 &&
         ((info->SpellFamilyFlags[1] & 4) || (info->SpellFamilyFlags[0] & 33554432)))
         return true;
     if (info->SpellFamilyName == 21 && info->IsChanneled() &&
         ((info->SpellFamilyFlags[0] & 2) || info->Id == 807364))
         return true;
-    if (IsPlayer() && getClass() == CLASS_TINKER && info->SpellFamilyName == 34 &&
+    if (IsPlayer() && PlaysClass(CLASS_TINKER) && info->SpellFamilyName == 34 &&
         (info->Id == 500213 || info->Id == 504594 ||
          sSpellMgr->GetFirstSpellInChain(info->Id) == 504527 ||
          sSpellMgr->GetFirstSpellInChain(info->Id) == 801387))
         return true;
-    if (IsPlayer() && getClass() == CLASS_CHRONOMANCER && info->SpellFamilyName == 28 &&
+    if (IsPlayer() && PlaysClass(CLASS_CHRONOMANCER) && info->SpellFamilyName == 28 &&
         (info->SpellFamilyFlags[1] & 0x00001000) && (info->SpellFamilyFlags[2] & 0x02000000) &&
         HasAura(570067))
         return true;
@@ -5212,46 +5213,46 @@ bool Unit::CanDefendDuringChannel(Unit const* attacker) const
 
     Spell* channel = GetCurrentSpell(CURRENT_CHANNELED_SPELL);
     Spell* generic = GetCurrentSpell(CURRENT_GENERIC_SPELL);
-    if (IsPlayer() && getClass() == CLASS_WITCH_HUNTER && channel && channel->IsChannelActive() &&
+    if (IsPlayer() && PlaysClass(CLASS_WITCH_HUNTER) && channel && channel->IsChannelActive() &&
         channel->getState() != SPELL_STATE_FINISHED && channel->GetSpellInfo()->Id == 805751 &&
         (!generic || generic->getState() == SPELL_STATE_FINISHED))
         return true;
-    return IsPlayer() && getClass() == CLASS_DEMON_HUNTER && channel && channel->IsChannelActive() &&
+    return IsPlayer() && PlaysClass(CLASS_DEMON_HUNTER) && channel && channel->IsChannelActive() &&
         channel->getState() != SPELL_STATE_FINISHED && channel->GetSpellInfo()->Id == 800206 &&
         (!generic || generic->getState() == SPELL_STATE_FINISHED);
 }
 
 bool Unit::CanDefendDuringCast(Unit const* attacker) const
 {
-    return (IsPlayer() && getClass() == CLASS_SON_OF_ARUGAL && HasAura(801955)) ||
+    return (IsPlayer() && PlaysClass(CLASS_SON_OF_ARUGAL) && HasAura(801955)) ||
         (attacker && !attacker->IsCharmedOwnedByPlayerOrPlayer() &&
             HasAuraType(SPELL_AURA_ASCENSION_DEFEND_DURING_CAST));
 }
 
 bool Unit::CanCastDuringChannel(SpellInfo const* info) const
 {
-    if (IsPlayer() && getClass() == CLASS_TINKER && info && info->SpellFamilyName == 34 && info->Id == 801798)
+    if (IsPlayer() && PlaysClass(CLASS_TINKER) && info && info->SpellFamilyName == 34 && info->Id == 801798)
         return true;
-    if (IsPlayer() && getClass() == CLASS_CULTIST && info && info->SpellFamilyName == 31 &&
+    if (IsPlayer() && PlaysClass(CLASS_CULTIST) && info && info->SpellFamilyName == 31 &&
         (info->Id == 802575 || (HasAura(560977) && (info->Id == 808036 || info->Id == 808037 || info->Id == 808038))))
         return true;
-    if (IsPlayer() && getClass() == CLASS_STARCALLER && info && info->Id == 800386)
+    if (IsPlayer() && PlaysClass(CLASS_STARCALLER) && info && info->Id == 800386)
         return true;
-    if (IsPlayer() && getClass() == CLASS_NECROMANCER && info && info->Id == 500991)
+    if (IsPlayer() && PlaysClass(CLASS_NECROMANCER) && info && info->Id == 500991)
         return true;
     Spell* channel = GetCurrentSpell(CURRENT_CHANNELED_SPELL);
-    if (IsPlayer() && getClass() == CLASS_DEMON_HUNTER && info && info->SpellFamilyName == 20 &&
+    if (IsPlayer() && PlaysClass(CLASS_DEMON_HUNTER) && info && info->SpellFamilyName == 20 &&
         (info->SpellFamilyFlags[1] & 3) && channel && channel->getState() != SPELL_STATE_FINISHED &&
         channel->IsChannelActive() && channel->GetSpellInfo()->Id == 800355)
         return true;
-    if (IsPlayer() && getClass() == CLASS_STORMBRINGER && info && info->SpellFamilyName == 22 &&
+    if (IsPlayer() && PlaysClass(CLASS_STORMBRINGER) && info && info->SpellFamilyName == 22 &&
         channel && channel->getState() != SPELL_STATE_FINISHED && channel->IsChannelActive() &&
         channel->GetSpellInfo()->SpellFamilyName == 22 &&
         (channel->GetSpellInfo()->SpellFamilyFlags[1] & 65536) &&
         ((info->SpellFamilyFlags[0] & 2048) || (info->SpellFamilyFlags[1] & 128) ||
         ((info->SpellFamilyFlags[0] & 33554432) && (info->SpellFamilyFlags[2] & 32) && HasAura(578300))))
         return true;
-    return getClass() == CLASS_WITCH_DOCTOR && info && info->SpellFamilyName == 19 &&
+    return PlaysClass(CLASS_WITCH_DOCTOR) && info && info->SpellFamilyName == 19 &&
         ((info->SpellFamilyFlags[1] & 2048) || (info->SpellFamilyFlags[2] & 536870913)) &&
         channel && channel->getState() != SPELL_STATE_FINISHED && channel->IsChannelActive() &&
         channel->GetSpellInfo()->SpellFamilyName == 19 &&
@@ -9493,7 +9494,7 @@ float Unit::SpellPctDamageModsDone(Unit* victim, SpellInfo const* spellProto, Da
         AddPct(DoneTotalMod, drums->GetAmount());
 
     // Stone Skin: displayed parry percentage grants the same percentage of Geode/Seismic damage.
-    if (Player const* player = ToPlayer(); player && player->getClass() == CLASS_WILDWALKER &&
+    if (Player const* player = ToPlayer(); player && player->PlaysClass(CLASS_WILDWALKER) &&
         spellProto->SpellFamilyName == 37 &&
         (spellProto->SpellFamilyFlags & flag96(4176, 4194592, 263168)) && HasAura(806583))
         AddPct(DoneTotalMod, player->GetFloatValue(PLAYER_PARRY_PERCENTAGE));
@@ -10185,7 +10186,7 @@ float Unit::GetHealthBasedDamageTakenMultiplier() const
 {
     // Defiance's live 30-80% reduction belongs to damage calculation, not the
     // shared periodic callback (which also receives healing ticks).
-    if (IsPlayer() && getClass() == CLASS_BARBARIAN && HasAura(806228))
+    if (IsPlayer() && PlaysClass(CLASS_BARBARIAN) && HasAura(806228))
         return 0.2f + 0.5f * GetHealthPct() / 100.0f;
     return 1.0f;
 }
@@ -12011,7 +12012,7 @@ void Unit::Mount(uint32 mount, uint32 VehicleId, uint32 creatureEntry)
 
         // Mechsuit is a combat form. Its mount helper is applied at launch, before
         // the main aura, and its pet must remain available for Laser Beam and talents.
-        bool tinkerMechsuit = getClass() == CLASS_TINKER && creatureEntry == 229921 &&
+        bool tinkerMechsuit = PlaysClass(CLASS_TINKER) && creatureEntry == 229921 &&
             HasAura(803451, GetGUID());
         Pet* pet = player->GetPet();
         if (pet && !tinkerMechsuit)
@@ -12693,7 +12694,7 @@ void Unit::UpdateSpeed(UnitMoveType mtype, bool forced)
     }
 
     // now we ready for speed calculation
-    if (mtype == MOVE_RUN && !IsMounted() && IsPlayer() && getClass() == CLASS_WITCH_HUNTER && HasAura(504790))
+    if (mtype == MOVE_RUN && !IsMounted() && IsPlayer() && PlaysClass(CLASS_WITCH_HUNTER) && HasAura(504790))
         main_speed_mod = std::max(main_speed_mod, 20);
     if (mtype == MOVE_RUN && !IsMounted())
         if (AuraEffect const* hellknight = GetAuraEffect(ASCENSION_SPELL_HELLKNIGHT, EFFECT_0))
@@ -12783,7 +12784,7 @@ void Unit::UpdateSpeed(UnitMoveType mtype, bool forced)
             speed = min_speed;
     }
 
-    if (mtype == MOVE_RUN && IsPlayer() && getClass() == CLASS_GUARDIAN && HasAura(803130))
+    if (mtype == MOVE_RUN && IsPlayer() && PlaysClass(CLASS_GUARDIAN) && HasAura(803130))
         if (AuraEffect const* floor = GetAuraEffect(300542, EFFECT_0))
             speed = std::max(speed, float(floor->GetAmount()) / 100.0f);
 
@@ -13245,7 +13246,7 @@ void Unit::ModSpellCastTime(SpellInfo const* spellInfo, int32& castTime, Spell* 
 {
     if (!spellInfo || castTime < 0)
         return;
-    if (IsPlayer() && getClass() == CLASS_NECROMANCER && spellInfo->Id == 803741 &&
+    if (IsPlayer() && PlaysClass(CLASS_NECROMANCER) && spellInfo->Id == 803741 &&
         GetPower(POWER_RUNIC_POWER) > 500)
     {
         castTime = 0;
@@ -13256,7 +13257,7 @@ void Unit::ModSpellCastTime(SpellInfo const* spellInfo, int32& castTime, Spell* 
         castTime = 0;
         return;
     }
-    if (getClass() == CLASS_WITCH_DOCTOR && spellInfo->SpellFamilyName == 19 &&
+    if (PlaysClass(CLASS_WITCH_DOCTOR) && spellInfo->SpellFamilyName == 19 &&
         (spellInfo->SpellFamilyFlags[0] & 33554432))
         castTime = int32(castTime / (1.0f + std::max(0.0f, GetStat(STAT_AGILITY)) / 1000.0f));
     if (spellInfo->IsChanneled() && spellInfo->HasAura(SPELL_AURA_MOUNTED))
@@ -13521,9 +13522,9 @@ uint32 Unit::GetCreatureType() const
     {
         if (getClass() == 17 && HasAura(804345))
             return CREATURE_TYPE_DEMON;
-        if (getClass() == CLASS_NECROMANCER && HasAura(500981))
+        if (PlaysClass(CLASS_NECROMANCER) && HasAura(500981))
             return CREATURE_TYPE_UNDEAD;
-        if (getClass() == CLASS_REAPER && HasAura(805718))
+        if (PlaysClass(CLASS_REAPER) && HasAura(805718))
             return CREATURE_TYPE_UNDEAD;
         ShapeshiftForm form = GetShapeshiftForm();
         SpellShapeshiftFormEntry const* ssEntry = sSpellShapeshiftFormStore.LookupEntry(form);
@@ -14122,13 +14123,13 @@ bool Unit::CanReceivePowerFromSpell(Powers power)
     // before specialization. Spell restoration does not enable the native
     // automatic Rage formulas, which retain their HasActivePowerType gate.
     return HasActivePowerType(power) || HasNecromancerManaPool(power) || (IsPlayer() &&
-        ((getClass() == CLASS_WITCH_HUNTER && (power == POWER_MANA || power == POWER_RAGE)) ||
-            (getClass() == CLASS_WILDWALKER && power == POWER_RAGE)));
+        ((PlaysClass(CLASS_WITCH_HUNTER) && (power == POWER_MANA || power == POWER_RAGE)) ||
+            (PlaysClass(CLASS_WILDWALKER) && power == POWER_RAGE)));
 }
 
 bool Unit::HasNecromancerManaPool(Powers power) const
 {
-    return IsPlayer() && getClass() == CLASS_NECROMANCER && power == POWER_MANA;
+    return IsPlayer() && PlaysClass(CLASS_NECROMANCER) && power == POWER_MANA;
 }
 
 bool Unit::CanLosePowerToSpell(Powers power)
@@ -14146,7 +14147,7 @@ uint32 Unit::GetCreatePowers(Powers power) const
         case POWER_RAGE:
             return 1000;
         case POWER_FOCUS:
-            if (IsPlayer() && getClass() == CLASS_RANGER)
+            if (IsPlayer() && PlaysClass(CLASS_RANGER))
                 return 100;
             return (IsPlayer() || !((Creature const*)this)->IsPet() || ((Pet const*)this)->getPetType() != HUNTER_PET ? 0 : 100);
         case POWER_ENERGY:
@@ -19167,7 +19168,7 @@ bool Unit::IsOnDivineSteed() const
 {
     Aura const* divineCharge = GetAura(527272);
     Unit const* divineCaster = divineCharge ? divineCharge->GetCaster() : nullptr;
-    return divineCaster && divineCaster->IsPlayer() && divineCaster->getClass() == CLASS_MONK &&
+    return divineCaster && divineCaster->IsPlayer() && divineCaster->PlaysClass(CLASS_MONK) &&
         GetMountID() == 14584 && !IsInFlight();
 }
 
@@ -19323,4 +19324,28 @@ Player const* Unit::GetClientControlling() const
         }
     }
     return nullptr;
+}
+
+namespace
+{
+    std::atomic<Unit::HeroClassResolver> heroClassResolver{ nullptr };
+}
+
+void Unit::SetHeroClassResolver(HeroClassResolver resolver)
+{
+    heroClassResolver.store(resolver, std::memory_order_release);
+}
+
+bool Unit::PlaysClass(uint8 classId) const
+{
+    uint8 const actual = getClass();
+    if (actual == classId)
+        return true;
+
+    if (actual != CLASS_HERO || !IsAscensionClass(classId))
+        return false;
+
+    Player const* player = ToPlayer();
+    HeroClassResolver const resolver = heroClassResolver.load(std::memory_order_acquire);
+    return player && resolver && resolver(player, classId);
 }

@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellInfo.h"
@@ -25,7 +26,7 @@ public:
 
     void OnPlayerSpellCast(Player* player, Spell* spell, bool) override
     {
-        if (!player || !spell || spell->IsTriggered() || player->getClass() != CLASS_REAPER)
+        if (!player || !spell || spell->IsTriggered() || !PlaysClass(player, CLASS_REAPER))
             return;
 
         uint32 const spellId = spell->GetSpellInfo()->Id;

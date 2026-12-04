@@ -1,4 +1,5 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
+#include "AscensionHeroClasses.h"
 #include "AscensionXoroth.h"
 #include "CellImpl.h"
 #include "Creature.h"
@@ -26,7 +27,7 @@ std::mutex stateMutex;
 Player* Owner(Unit const* unit)
 {
     Player* player = unit ? const_cast<Unit*>(unit)->ToPlayer() : nullptr;
-    return player && player->getClass() == 17 ? player : nullptr;
+    return player && PlaysClass(player, CLASS_FLESHWARDEN) ? player : nullptr;
 }
 XorothState& State(Player* player)
 {

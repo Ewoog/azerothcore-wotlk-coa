@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellInfo.h"
@@ -25,7 +26,7 @@ public:
         Unit* caster = spell->GetCaster();
         SpellInfo const* info = spell->GetSpellInfo();
         if (!count || !target || !target->IsAlive() || !caster->IsPlayer() ||
-            caster->getClass() != CLASS_WILDWALKER || info->Id != SoothingTouch || info->SpellFamilyName != 37 ||
+            !PlaysClass(caster, CLASS_WILDWALKER) || info->Id != SoothingTouch || info->SpellFamilyName != 37 ||
             !caster->HasAura(EmeraldWill, caster->GetGUID()))
             return;
         int32 type = info->Effects[effect].MiscValue;

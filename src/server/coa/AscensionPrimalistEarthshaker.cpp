@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "SpellAuraEffects.h"
 #include "SpellInfo.h"
@@ -20,7 +21,7 @@ class aura_ascension_earthshaker_periodic : public AuraScript
     bool Load() override
     {
         Unit* caster = GetCaster();
-        return caster && caster->IsPlayer() && caster->getClass() == CLASS_WILDWALKER &&
+        return caster && caster->IsPlayer() && PlaysClass(caster, CLASS_WILDWALKER) &&
             GetSpellInfo()->SpellFamilyName == 37 && GetSpellInfo()->GetSchoolMask() == SPELL_SCHOOL_MASK_NORMAL;
     }
 

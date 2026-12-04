@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionBattlegroundCombat.h"
+#include "AscensionHeroClasses.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
@@ -32,7 +33,7 @@ class spell_ascension_ranger_skullpiercer : public SpellScript
     bool Load() override
     {
         Unit* caster = GetCaster();
-        return caster && caster->IsPlayer() && caster->ToPlayer()->getClass() == CLASS_RANGER;
+        return caster && caster->IsPlayer() && PlaysClass(caster->ToPlayer(), CLASS_RANGER);
     }
 
     void ScaleDamage(SpellEffIndex)
@@ -80,7 +81,7 @@ class spell_ascension_ranger_nerve_venom : public SpellScript
     bool Load() override
     {
         Unit* caster = GetCaster();
-        return caster && caster->IsPlayer() && caster->ToPlayer()->getClass() == CLASS_RANGER;
+        return caster && caster->IsPlayer() && PlaysClass(caster->ToPlayer(), CLASS_RANGER);
     }
 
     void ScaleDamage(SpellEffIndex)
@@ -126,7 +127,7 @@ class spell_ascension_ranger_burning_toxin : public SpellScript
     bool Load() override
     {
         Unit* caster = GetCaster();
-        return caster && caster->IsPlayer() && caster->ToPlayer()->getClass() == CLASS_RANGER;
+        return caster && caster->IsPlayer() && PlaysClass(caster->ToPlayer(), CLASS_RANGER);
     }
 
     void ScaleDamage(SpellEffIndex)
@@ -167,7 +168,7 @@ bool IsToxicDart(SpellInfo const* spellInfo)
 
 bool IsRangerCaster(Unit const* caster)
 {
-    return caster && caster->IsPlayer() && caster->ToPlayer()->getClass() == CLASS_RANGER;
+    return caster && caster->IsPlayer() && PlaysClass(caster->ToPlayer(), CLASS_RANGER);
 }
 
 float RangedHasteFactor(Unit const* caster)
@@ -256,7 +257,7 @@ public:
     {
         constexpr uint32 QuickWittedStab = 704314;
         Player const* player = caster ? caster->ToPlayer() : nullptr;
-        if (info->Id != QuickWittedStab || index != EFFECT_1 || !player || player->getClass() != CLASS_RANGER)
+        if (info->Id != QuickWittedStab || index != EFFECT_1 || !player || !PlaysClass(player, CLASS_RANGER))
             return;
         value += std::max(0.0f, AscensionBattlegroundCombat::StatTermReader(const_cast<Player*>(player), info, index)
             .AttackPower(BASE_ATTACK));
@@ -332,7 +333,7 @@ public:
         if (share == SharpshooterShare::None)
             return;
         Player const* player = caster ? caster->ToPlayer() : nullptr;
-        if (!player || player->getClass() != CLASS_RANGER || !player->HasAura(SharpshooterPassive))
+        if (!player || !PlaysClass(player, CLASS_RANGER) || !player->HasAura(SharpshooterPassive))
             return;
         SpellInfo const* passive = sSpellMgr->GetSpellInfo(SharpshooterPassive);
         if (!passive)
@@ -364,7 +365,7 @@ public:
 private:
     static void Recalculate(Player* player, uint32 spellId)
     {
-        if (spellId != SharpshooterPassive || !player || player->getClass() != CLASS_RANGER)
+        if (spellId != SharpshooterPassive || !player || !PlaysClass(player, CLASS_RANGER))
             return;
         for (uint32 id : {AdvantageQuillsCompanion, AdvantageDurationCompanion, AdvantageStacks})
             if (Aura* aura = player->GetAura(id, player->GetGUID()))

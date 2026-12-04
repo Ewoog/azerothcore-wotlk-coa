@@ -492,9 +492,11 @@ void AddSC_AscensionIdleGaze();
 void AddSC_AscensionDamageShields();
 
 void AddSC_XPHotspots();
+void AddSC_AscensionHeroClasses();
 
 void AddCoAScripts()
 {
+    AddSC_AscensionHeroClasses();
     AddSC_CoADungeonLoot();
     AddAscensionStockCoefficientScripts();
     AddAscensionScalingBaseScripts();

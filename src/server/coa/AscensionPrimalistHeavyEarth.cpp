@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
@@ -34,7 +35,7 @@ class spell_ascension_heavy_earth : public SpellScript
 
     bool Load() override
     {
-        return GetCaster()->IsPlayer() && GetCaster()->getClass() == CLASS_WILDWALKER;
+        return GetCaster()->IsPlayer() && PlaysClass(GetCaster(), CLASS_WILDWALKER);
     }
 
     void Consume()
@@ -80,7 +81,7 @@ class aura_ascension_heavy_earth : public AuraScript
         Unit* victim = event.GetActionTarget();
         SpellInfo const* spell = event.GetSpellInfo();
         DamageInfo const* damage = event.GetDamageInfo();
-        return owner->IsPlayer() && owner->getClass() == CLASS_WILDWALKER && owner->IsAlive() &&
+        return owner->IsPlayer() && PlaysClass(owner, CLASS_WILDWALKER) && owner->IsAlive() &&
             GetCasterGUID() == owner->GetGUID() && event.GetActor() == owner &&
             victim && !owner->IsFriendlyTo(victim) && spell && spell->SpellFamilyName == 37 &&
             (spell->Id == GeodeBarrageDamage || spell->GetFirstRankSpell()->Id == Stoneshard) &&

@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "CellImpl.h"
+#include "AscensionHeroClasses.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "Item.h"
@@ -69,7 +70,7 @@ class aura_ascension_ranger_advantage : public AuraScript
     bool Load() override
     {
         return GetCaster() && GetCaster() == GetUnitOwner() && GetCaster()->IsPlayer() &&
-            GetCaster()->getClass() == CLASS_RANGER;
+            PlaysClass(GetCaster(), CLASS_RANGER);
     }
 
     void Sync(AuraEffect const*, AuraEffectHandleModes)
@@ -135,14 +136,14 @@ public:
 
     void OnSpellBeforeEffects(Spell* spell, Unit* caster, SpellInfo const* info) override
     {
-        if (info->Id == NeurotoxinSilence && caster->IsPlayer() && caster->getClass() == CLASS_RANGER)
+        if (info->Id == NeurotoxinSilence && caster->IsPlayer() && PlaysClass(caster, CLASS_RANGER))
             if (Unit* target = spell->m_targets.GetUnitTarget())
                 CaptureNeurotoxinSilence(caster, target);
-        if (caster->IsPlayer() && caster->getClass() == CLASS_RANGER && info->SpellFamilyName == 27 &&
+        if (caster->IsPlayer() && PlaysClass(caster, CLASS_RANGER) && info->SpellFamilyName == 27 &&
             !spell->IsTriggered() && sSpellMgr->GetFirstSpellInChain(info->Id) == 804712)
             if (Aura const* advantage = caster->GetAura(804329, caster->GetGUID()))
                 spell->SetScriptValue(801935, 2000 * advantage->GetStackAmount());
-        if (caster->IsPlayer() && caster->getClass() == CLASS_RANGER && info->SpellFamilyName == 27 &&
+        if (caster->IsPlayer() && PlaysClass(caster, CLASS_RANGER) && info->SpellFamilyName == 27 &&
             !spell->IsTriggered() && sSpellMgr->GetFirstSpellInChain(info->Id) == SkullpiercerChain)
             if (Aura const* skydiver = caster->GetAura(Skydiver, caster->GetGUID()))
                 spell->SetScriptValue(Skydiver, skydiver->GetStackAmount());
@@ -153,7 +154,7 @@ public:
         Player* player = spell->GetCaster()->ToPlayer();
         if (player && target && spell->GetSpellInfo()->Id == NeurotoxinSilence)
             TakeNeurotoxinSilence(player->GetGUID(), target->GetGUID());
-        if (!player || player->getClass() != CLASS_RANGER || spell->GetSpellInfo()->SpellFamilyName != 27 ||
+        if (!player || !PlaysClass(player, CLASS_RANGER) || spell->GetSpellInfo()->SpellFamilyName != 27 ||
             miss != SPELL_MISS_NONE || !target || target == player || player->IsFriendlyTo(target))
             return;
         if (!spell->IsTriggered() && sSpellMgr->GetFirstSpellInChain(spell->GetSpellInfo()->Id) == 804712 &&
@@ -222,7 +223,7 @@ class spell_ascension_ranger_whipvine_targets : public SpellScript
 
     bool Load() override
     {
-        return GetCaster()->IsPlayer() && GetCaster()->getClass() == CLASS_RANGER;
+        return GetCaster()->IsPlayer() && PlaysClass(GetCaster(), CLASS_RANGER);
     }
 
     void Select(std::list<WorldObject*>& targets)
@@ -338,7 +339,7 @@ public:
     bool CanPrepare(Spell* spell, SpellCastTargets const*, AuraEffect const*) override
     {
         Player* player = spell->GetCaster() ? spell->GetCaster()->ToPlayer() : nullptr;
-        if (!player || player->getClass() != CLASS_RANGER || spell->IsTriggered() ||
+        if (!player || !PlaysClass(player, CLASS_RANGER) || spell->IsTriggered() ||
             !spell->GetSpellInfo()->IsBreakingStealth() || !player->HasAura(WoodlandStalker) ||
             !player->HasAura(Elude))
             return true;

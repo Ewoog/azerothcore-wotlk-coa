@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellInfo.h"
@@ -23,7 +24,7 @@ public:
     {
         Unit* caster = spell->GetCaster();
         if (damage && miss == SPELL_MISS_NONE && caster->IsPlayer() && caster->IsAlive() &&
-            caster->getClass() == CLASS_WILDWALKER && spell->GetSpellInfo()->Id == JudgementDamage &&
+            PlaysClass(caster, CLASS_WILDWALKER) && spell->GetSpellInfo()->Id == JudgementDamage &&
             spell->GetSpellInfo()->SpellFamilyName == 37 && caster->HasAura(Shattering, caster->GetGUID()))
             caster->CastSpell(caster, ShatteringBuff, TRIGGERED_FULL_MASK);
     }

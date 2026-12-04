@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Creature.h"
+#include "AscensionHeroClasses.h"
 #include "CreatureAI.h"
 #include "DBCStores.h"
 #include "DynamicObject.h"
@@ -177,7 +178,7 @@ public:
         void IsSummonedBy(WorldObject* summoner) override
         {
             Player* player = summoner ? summoner->ToPlayer() : nullptr;
-            if (!player || player->getClass() != CLASS_REAPER)
+            if (!player || !PlaysClass(player, CLASS_REAPER))
                 return;
 
             me->SetOwnerGUID(player->GetGUID());

@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionTinkerRockadier.h"
+#include "AscensionHeroClasses.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
@@ -103,7 +104,7 @@ class aura_ascension_tinker_rockadier : public AuraScript
     {
         Unit* owner = GetUnitOwner();
         Player* player = owner ? owner->ToPlayer() : nullptr;
-        if (!player || player->getClass() != CLASS_TINKER || GetCasterGUID() != player->GetGUID())
+        if (!player || !PlaysClass(player, CLASS_TINKER) || GetCasterGUID() != player->GetGUID())
             return false;
 
         GetAura()->SetCharges(0);

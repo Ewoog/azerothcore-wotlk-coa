@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionNecromancer.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionNecromancerData.h"
 #include "Creature.h"
 #include "DBCStores.h"
@@ -502,7 +503,7 @@ class npc_ascension_necromancer : public ScriptedAI
     void IsSummonedBy(WorldObject* summoner) override
     {
         Player* player = summoner ? summoner->ToPlayer() : nullptr;
-        if (!player || player->getClass() != CLASS_NECROMANCER)
+        if (!player || !PlaysClass(player, CLASS_NECROMANCER))
             return;
         _owner = player->GetGUID();
         _spell = me->GetUInt32Value(UNIT_CREATED_BY_SPELL);

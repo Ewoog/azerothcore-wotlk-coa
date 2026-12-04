@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "AscensionPrimalistWeapons.h"
+#include "AscensionHeroClasses.h"
 #include "Item.h"
 #include "Pet.h"
 #include "Player.h"
@@ -141,7 +142,7 @@ class aura_ascension_primal_weapon : public AuraScript
 
 void RemoveAscensionPrimalistWeapons(Player* player)
 {
-    if (!player || player->getClass() != CLASS_WILDWALKER || IsAscensionPrimalistWeaponsEligible(player, true))
+    if (!player || !PlaysClass(player, CLASS_WILDWALKER) || IsAscensionPrimalistWeaponsEligible(player, true))
         return;
     for (uint32 id : {SPELL_BESTIAL_MIGHT, SPELL_PRIMAL_MIGHT, SPELL_WILDCLAW_BONUS, SPELL_TALONFURY})
         player->RemoveAurasDueToSpell(id, player->GetGUID());
@@ -151,7 +152,7 @@ void RemoveAscensionPrimalistWeapons(Player* player)
 
 void ReconcileAscensionPrimalistWeapon(Player* player)
 {
-    if (!player || player->getClass() != CLASS_WILDWALKER)
+    if (!player || !PlaysClass(player, CLASS_WILDWALKER))
         return;
     uint32 const selected = SelectPrimalWeapon(player, true);
     for (uint32 id : {SPELL_BESTIAL_MIGHT, SPELL_PRIMAL_MIGHT})

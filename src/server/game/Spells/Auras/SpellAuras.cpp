@@ -1163,7 +1163,7 @@ int32 Aura::CalcDispelChance(Unit* auraTarget, bool offensive) const
         if (Player* modOwner = caster->GetSpellModOwner())
             modOwner->ApplySpellMod(GetId(), SPELLMOD_RESIST_DISPEL_CHANCE, resistChance);
         AuraApplication const* application = auraTarget ? GetApplicationOfTarget(auraTarget->GetGUID()) : nullptr;
-        if (offensive && application && application->IsPositive() && caster->IsPlayer() && caster->getClass() == CLASS_PYROMANCER)
+        if (offensive && application && application->IsPositive() && caster->IsPlayer() && caster->PlaysClass(CLASS_PYROMANCER))
             if (AuraEffect const* protection = caster->GetAuraEffect(706650, EFFECT_0))
                 resistChance += std::max(0, protection->GetAmount());
     }

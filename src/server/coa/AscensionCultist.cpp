@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "AscensionCultist.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionCultistData.h"
 #include "CellImpl.h"
 #include "GridNotifiers.h"
@@ -33,7 +34,7 @@ Player* Owner(Unit const* unit)
     Player* player = const_cast<Unit*>(unit)->ToPlayer();
     if (!player && unit->GetOwner())
         player = unit->GetOwner()->ToPlayer();
-    return player && player->getClass() == CLASS_CULTIST ? player : nullptr;
+    return player && PlaysClass(player, CLASS_CULTIST) ? player : nullptr;
 }
 CultistState& State(Player* player)
 {
@@ -206,7 +207,7 @@ void ExpireEmbodiment(Player* player, uint32 diff)
 }
 bool Resource(Player* player, uint32 id, int32 delta, bool force)
 {
-    if (!player || player->getClass() != CLASS_CULTIST || id != Insanity)
+    if (!player || !PlaysClass(player, CLASS_CULTIST) || id != Insanity)
         return false;
     if (delta < 0 && player->HasAura(Madness) && !force)
         return true;

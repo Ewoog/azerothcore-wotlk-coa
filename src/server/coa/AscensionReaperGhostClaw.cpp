@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
@@ -21,7 +22,7 @@ public:
 private:
     static void Reset(Player* player)
     {
-        if (!player || player->getClass() != CLASS_REAPER)
+        if (!player || !PlaysClass(player, CLASS_REAPER))
             return;
 
         for (uint32 spellId : GhostClawSpells)

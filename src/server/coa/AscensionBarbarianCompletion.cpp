@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionBarbarianCompletion.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionBattlegroundCombat.h"
 #include "Creature.h"
 #include "DBCStores.h"
@@ -22,7 +23,7 @@ namespace AscensionBarbarian
 Player* Owner(Unit* unit)
 {
     Player* player = unit ? unit->ToPlayer() : nullptr;
-    return player && player->getClass() == CLASS_BARBARIAN ? player : nullptr;
+    return player && PlaysClass(player, CLASS_BARBARIAN) ? player : nullptr;
 }
 
 Unit* Ancestor(Player* player)
@@ -40,7 +41,7 @@ public:
     void OnPetAddToWorld(Pet* pet) override
     {
         Player* player = pet ? pet->GetOwner() : nullptr;
-        if (!player || player->getClass() != CLASS_BARBARIAN || pet->GetEntry() != 51265)
+        if (!player || !PlaysClass(player, CLASS_BARBARIAN) || pet->GetEntry() != 51265)
             return;
 
         uint32 const displayId = player->getRace() == RACE_DWARF ? 260901 : 173031;
@@ -269,7 +270,7 @@ public:
     void ModifySpellEffectBaseValue(Unit const* caster, SpellInfo const* info, uint8 index, float& value) override
     {
         Player const* player = caster ? caster->ToPlayer() : nullptr;
-        if (!player || player->getClass() != CLASS_BARBARIAN || info->SpellFamilyName != 18)
+        if (!player || !PlaysClass(player, CLASS_BARBARIAN) || info->SpellFamilyName != 18)
             return;
         AscensionBattlegroundCombat::StatTermReader const terms(const_cast<Player*>(player), info, index);
         if (!index && Family(info, 1, 262144) && player->HasAura(570242))

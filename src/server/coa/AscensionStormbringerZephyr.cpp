@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "Creature.h"
+#include "AscensionHeroClasses.h"
 #include "EventMap.h"
 #include "MotionMaster.h"
 #include "Player.h"
@@ -29,7 +30,7 @@ bool HasZephyrOwner(Creature* zephyr)
     if (!zephyr || zephyr->GetEntry() != NPC_RAGING_ZEPHYR || !zephyr->IsAlive() || !zephyr->IsInWorld())
         return false;
     Player* owner = zephyr->GetCharmerOrOwnerPlayerOrPlayerItself();
-    return owner && owner->GetGUID() == zephyr->GetOwnerGUID() && owner->getClass() == CLASS_STORMBRINGER &&
+    return owner && owner->GetGUID() == zephyr->GetOwnerGUID() && PlaysClass(owner, CLASS_STORMBRINGER) &&
         owner->IsAlive() && owner->IsInWorld() && owner->HasActiveSpell(SPELL_RAGING_ZEPHYR) &&
         owner->GetMap() == zephyr->GetMap() && owner->InSamePhase(zephyr);
 }
@@ -46,7 +47,7 @@ struct npc_ascension_stormbringer_zephyr : ScriptedAI
     void IsSummonedBy(WorldObject* summoner) override
     {
         Player* owner = summoner ? summoner->ToPlayer() : nullptr;
-        if (!owner || owner->getClass() != CLASS_STORMBRINGER || !owner->HasActiveSpell(SPELL_RAGING_ZEPHYR))
+        if (!owner || !PlaysClass(owner, CLASS_STORMBRINGER) || !owner->HasActiveSpell(SPELL_RAGING_ZEPHYR))
         {
             me->DespawnOrUnsummon();
             return;
@@ -83,7 +84,7 @@ class spell_ascension_raging_zephyr : public SpellScript
     bool Load() override
     {
         Player* player = GetCaster()->ToPlayer();
-        return player && player->getClass() == CLASS_STORMBRINGER;
+        return player && PlaysClass(player, CLASS_STORMBRINGER);
     }
 
     void Summon(SpellEffIndex index)

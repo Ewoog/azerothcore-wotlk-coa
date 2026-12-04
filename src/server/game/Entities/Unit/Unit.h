@@ -853,6 +853,10 @@ public:
     // Class methods
     [[nodiscard]] uint8 getClass() const { return GetByteValue(UNIT_FIELD_BYTES_0, 1); }
     [[nodiscard]] virtual bool IsClass(Classes unitClass, [[maybe_unused]] ClassContext context = CLASS_CONTEXT_NONE) const { return (getClass() == unitClass); }
+    // A classless Hero runs a Conquest of Azeroth class's mechanics once it has learned that class's abilities.
+    [[nodiscard]] bool PlaysClass(uint8 classId) const;
+    using HeroClassResolver = bool (*)(Player const* player, uint8 classId);
+    static void SetHeroClassResolver(HeroClassResolver resolver);
     [[nodiscard]] uint32 getClassMask() const { return uint32(1) << (getClass() - 1); }
 
     // Gender methods

@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "AscensionSunCleric.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionSunClericData.h"
 #include "CellImpl.h"
 #include "GameTime.h"
@@ -38,7 +39,7 @@ Player* Owner(Unit const* unit)
     Player* player = const_cast<Unit*>(unit)->ToPlayer();
     if (!player && unit->GetOwner())
         player = unit->GetOwner()->ToPlayer();
-    return player && player->getClass() == CLASS_SUN_CLERIC ? player : nullptr;
+    return player && PlaysClass(player, CLASS_SUN_CLERIC) ? player : nullptr;
 }
 SunClericState& State(Player* player)
 {
@@ -274,7 +275,7 @@ void StackWithoutRefresh(Player* player, uint32 id)
 }
 bool Resource(Player* player, uint32 id, int32 delta)
 {
-    if (!player || player->getClass() != CLASS_SUN_CLERIC || id != SolarPower)
+    if (!player || !PlaysClass(player, CLASS_SUN_CLERIC) || id != SolarPower)
         return false;
     if (delta > 0 && (player->HasAura(Dawn) || State(player).dawnEvent))
         return true;

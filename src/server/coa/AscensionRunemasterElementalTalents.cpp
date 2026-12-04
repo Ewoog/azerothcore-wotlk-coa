@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "Containers.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionSpecialization.h"
 #include "Player.h"
 #include "ScriptMgr.h"
@@ -66,7 +67,7 @@ PrimordialAlteration const* AlterationByBlast(uint32 blast)
 
 bool IsRunemaster(Unit const* unit)
 {
-    return unit && unit->IsPlayer() && unit->getClass() == CLASS_SPIRIT_MAGE;
+    return unit && unit->IsPlayer() && PlaysClass(unit, CLASS_SPIRIT_MAGE);
 }
 
 class spell_ascension_runemaster_primeval_carving : public SpellScript

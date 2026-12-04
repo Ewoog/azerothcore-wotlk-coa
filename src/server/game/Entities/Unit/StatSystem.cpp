@@ -735,7 +735,7 @@ void Player::CalculateMinMaxDamageWithStatTerms(WeaponAttackType attType, bool n
 
     float const attackPowerTerm = attType == RANGED_ATTACK ? statTerms.rangedAttackPower : statTerms.attackPower;
     float baseValue  = GetFlatModifierValue(unitMod, BASE_VALUE) + GetTotalAttackPowerValue(attType) * attackPowerTerm / 14.0f * attackSpeedMod;
-    if (getClass() == CLASS_STARCALLER && HasAura(805828) && CanUseAttackType(attType))
+    if (PlaysClass(CLASS_STARCALLER) && HasAura(805828) && CanUseAttackType(attType))
         baseValue += std::max(0, SpellBaseDamageBonusDone(SPELL_SCHOOL_MASK_ARCANE)) * statTerms.spellPower;
     float basePct    = GetPctModifierValue(unitMod, BASE_PCT);
     float totalValue = GetFlatModifierValue(unitMod, TOTAL_VALUE);
@@ -1398,8 +1398,8 @@ bool Guardian::UpdateAllStats()
 
 void Guardian::UpdateArmor()
 {
-    if ((GetOwner() && ((HasAura(805015) && GetOwner()->getClass() == CLASS_NECROMANCER) ||
-        (HasAura(707698) && GetOwner()->getClass() == CLASS_TINKER))) ||
+    if ((GetOwner() && ((HasAura(805015) && GetOwner()->PlaysClass(CLASS_NECROMANCER)) ||
+        (HasAura(707698) && GetOwner()->PlaysClass(CLASS_TINKER)))) ||
         GetUInt32Value(UNIT_CREATED_BY_SPELL) == 290444)
         return Creature::UpdateArmor();
     float value = GetFlatModifierValue(UNIT_MOD_ARMOR, BASE_VALUE);
@@ -1412,8 +1412,8 @@ void Guardian::UpdateArmor()
 
 void Guardian::UpdateMaxHealth()
 {
-    if ((GetOwner() && ((HasAura(805015) && GetOwner()->getClass() == CLASS_NECROMANCER) ||
-        (HasAura(707698) && GetOwner()->getClass() == CLASS_TINKER))) ||
+    if ((GetOwner() && ((HasAura(805015) && GetOwner()->PlaysClass(CLASS_NECROMANCER)) ||
+        (HasAura(707698) && GetOwner()->PlaysClass(CLASS_TINKER)))) ||
         GetUInt32Value(UNIT_CREATED_BY_SPELL) == 290444)
         return Creature::UpdateMaxHealth();
     UnitMods unitMod = UNIT_MOD_HEALTH;
@@ -1461,8 +1461,8 @@ void Guardian::UpdateMaxHealth()
 
 void Guardian::UpdateMaxPower(Powers power)
 {
-    if ((GetOwner() && ((HasAura(805015) && GetOwner()->getClass() == CLASS_NECROMANCER) ||
-        (HasAura(707698) && GetOwner()->getClass() == CLASS_TINKER))) ||
+    if ((GetOwner() && ((HasAura(805015) && GetOwner()->PlaysClass(CLASS_NECROMANCER)) ||
+        (HasAura(707698) && GetOwner()->PlaysClass(CLASS_TINKER)))) ||
         GetUInt32Value(UNIT_CREATED_BY_SPELL) == 290444)
         return Creature::UpdateMaxPower(power);
     UnitMods unitMod = UnitMods(static_cast<uint16>(UNIT_MOD_POWER_START) + power);
@@ -1500,8 +1500,8 @@ void Guardian::UpdateMaxPower(Powers power)
 void Guardian::UpdateAttackPowerAndDamage(bool ranged)
 {
     // Necromancy supplies weighted owner AP. Native guardian Strength must not overwrite that base on aura updates.
-    if ((GetOwner() && ((HasAura(805015) && GetOwner()->getClass() == CLASS_NECROMANCER) ||
-        (HasAura(707698) && GetOwner()->getClass() == CLASS_TINKER))) ||
+    if ((GetOwner() && ((HasAura(805015) && GetOwner()->PlaysClass(CLASS_NECROMANCER)) ||
+        (HasAura(707698) && GetOwner()->PlaysClass(CLASS_TINKER)))) ||
         GetUInt32Value(UNIT_CREATED_BY_SPELL) == 290444)
         return Creature::UpdateAttackPowerAndDamage(ranged);
     if (ranged)
@@ -1546,8 +1546,8 @@ void Guardian::UpdateAttackPowerAndDamage(bool ranged)
 
 void Guardian::UpdateDamagePhysical(WeaponAttackType attType)
 {
-    if ((GetOwner() && ((HasAura(805015) && GetOwner()->getClass() == CLASS_NECROMANCER) ||
-        (HasAura(707698) && GetOwner()->getClass() == CLASS_TINKER))) ||
+    if ((GetOwner() && ((HasAura(805015) && GetOwner()->PlaysClass(CLASS_NECROMANCER)) ||
+        (HasAura(707698) && GetOwner()->PlaysClass(CLASS_TINKER)))) ||
         GetUInt32Value(UNIT_CREATED_BY_SPELL) == 290444)
         return Creature::UpdateDamagePhysical(attType);
     if (attType > BASE_ATTACK)

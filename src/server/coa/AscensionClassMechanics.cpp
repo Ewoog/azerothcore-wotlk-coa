@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionClassMechanics.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionBarbarian.h"
 #include "AscensionClassMechanics12To17.h"
 #include "AscensionClassMechanics19To25.h"
@@ -467,7 +468,7 @@ bool IsRangerToxicDart(uint32 spellId)
 
 void ApplyRangerEludeExitEffects(Player* player, bool removedByDeath)
 {
-    if (!player || player->getClass() != CLASS_RANGER || removedByDeath || !player->IsAlive() ||
+    if (!player || !PlaysClass(player, CLASS_RANGER) || removedByDeath || !player->IsAlive() ||
         !player->IsInWorld() || !player->GetSession() || player->GetSession()->PlayerLogout() ||
         player->HasAura(SPELL_RANGER_ELUDE) || !player->HasAura(SPELL_RANGER_ELUSIVE_CHARACTER))
         return;
@@ -477,7 +478,7 @@ void ApplyRangerEludeExitEffects(Player* player, bool removedByDeath)
 
 void RefreshRangerEludePenalty(Player* player)
 {
-    if (!player || player->getClass() != CLASS_RANGER)
+    if (!player || !PlaysClass(player, CLASS_RANGER))
         return;
 
     AuraEffect* penalty = player->GetAuraEffect(SPELL_RANGER_ELUDE_SPEED_PENALTY, EFFECT_2);
@@ -1278,7 +1279,7 @@ void ApplyAscensionClassMechanics(SpellInfo* spellInfo)
 
 void SynchronizeAscensionClassMechanics(Player* player)
 {
-    if (!player || !IsAscensionClass(player->getClass()))
+    if (!player || !PlaysAscensionClass(player))
         return;
 
     std::vector<uint32> obsolete;
@@ -1291,7 +1292,7 @@ void SynchronizeAscensionClassMechanics(Player* player)
     for (uint32 spellId : obsolete)
         player->removeSpell(spellId, SPEC_MASK_ALL, false);
 
-    if (player->getClass() == CLASS_GUARDIAN)
+    if (PlaysClass(player, CLASS_GUARDIAN))
     {
         if (player->HasAura(SPELL_GUARDIAN_TOWER_FORMATION))
             ApplyGuardianFormation(player, SPELL_GUARDIAN_TOWER_FORMATION);
@@ -1302,7 +1303,7 @@ void SynchronizeAscensionClassMechanics(Player* player)
         else
             RemoveGuardianFormationHelpers(player);
     }
-    else if (player->getClass() == CLASS_RANGER)
+    else if (PlaysClass(player, CLASS_RANGER))
     {
         SynchronizeRangerQuiver(player);
         if (player->HasAura(SPELL_RANGER_ELUDE))
@@ -1329,7 +1330,7 @@ void PrepareAscensionClassMechanicsCast(Spell* spell)
         return;
 
     Player* player = spell->GetCaster()->ToPlayer();
-    if (!player || player->getClass() != CLASS_GUARDIAN ||
+    if (!player || !PlaysClass(player, CLASS_GUARDIAN) ||
         !IsGuardianCenturionStrike(spell->GetSpellInfo()->Id))
         return;
 
@@ -1371,7 +1372,7 @@ void HandleAscensionClassMechanicsHit(Spell* spell, Player* player,
         return;
 
     uint32 spellId = spell->GetSpellInfo()->Id;
-    if (player->getClass() == CLASS_RANGER)
+    if (PlaysClass(player, CLASS_RANGER))
     {
         HandleRangerBountyHunterHit(player, target, spellId, damage);
         if (spellId == SPELL_RANGER_QUICK_WITTED_STAB && spell->IsTriggered())
@@ -1381,7 +1382,7 @@ void HandleAscensionClassMechanicsHit(Spell* spell, Player* player,
     if (spell->IsTriggered())
         return;
 
-    if (player->getClass() == CLASS_GUARDIAN)
+    if (PlaysClass(player, CLASS_GUARDIAN))
     {
         if (IsGuardianCenturionStrike(spellId) &&
             IsSwordSubclass(GetMainHandWeaponSubclass(player)) &&
@@ -1441,13 +1442,13 @@ void HandleAscensionClassMechanicsHit(Spell* spell, Player* player,
         return;
     }
 
-    if (player->getClass() == CLASS_CULTIST && IsCultistTwilightShieldtoss(spellId))
+    if (PlaysClass(player, CLASS_CULTIST) && IsCultistTwilightShieldtoss(spellId))
     {
         player->CastSpell(target, SPELL_CULTIST_TWILIGHT_SHIELDTOSS_SLOW, true);
         return;
     }
 
-    if (player->getClass() != CLASS_RANGER)
+    if (!PlaysClass(player, CLASS_RANGER))
         return;
 
     HandleRangerQuiverHit(player, target, spell->GetSpellInfo(), damage);
@@ -1474,10 +1475,10 @@ void HandleAscensionClassMechanicsCast(Spell* spell)
         if (Unit* target = spell->GetOriginalTarget())
             player->CastSpell(target, 281295, true);
     }
-    if (player->getClass() == CLASS_RANGER)
+    if (PlaysClass(player, CLASS_RANGER))
         HandleRangerAdvantageCast(spell, player);
 
-    if (player->getClass() == CLASS_RANGER &&
+    if (PlaysClass(player, CLASS_RANGER) &&
         info->CasterAuraSpell == SPELL_RANGER_ADVANTAGE)
     {
         if (!DidRangerAdvantageConsumerSucceed(spell, player))
@@ -1503,7 +1504,7 @@ void HandleAscensionClassMechanicsCast(Spell* spell)
         return;
     }
 
-    if (player->getClass() != CLASS_GUARDIAN)
+    if (!PlaysClass(player, CLASS_GUARDIAN))
         return;
 
     uint32 firstRank = sSpellMgr->GetFirstSpellInChain(info->Id);
@@ -1589,7 +1590,7 @@ void HandleAscensionClassMechanicsCast(Spell* spell)
 
 void HandleAscensionClassMechanicsBlock(Player* player)
 {
-    if (!player || player->getClass() != CLASS_GUARDIAN)
+    if (!player || !PlaysClass(player, CLASS_GUARDIAN))
         return;
 
     if (player->HasAura(SPELL_GUARDIAN_RAISE_SHIELD))
@@ -1609,12 +1610,12 @@ void HandleAscensionClassMechanicsAuraApply(Player* player, std::uint32_t spellI
     if (!player)
         return;
 
-    if (player->getClass() == CLASS_RANGER &&
+    if (PlaysClass(player, CLASS_RANGER) &&
         (spellId == SPELL_RANGER_FOREST_DWELLER || spellId == SPELL_RANGER_ELUDE_SPEED_PENALTY))
         RefreshRangerEludePenalty(player);
 
     auto formation = std::find(GUARDIAN_FORMATIONS.begin(), GUARDIAN_FORMATIONS.end(), spellId);
-    if (player->getClass() == CLASS_GUARDIAN && formation != GUARDIAN_FORMATIONS.end())
+    if (PlaysClass(player, CLASS_GUARDIAN) && formation != GUARDIAN_FORMATIONS.end())
     {
         ApplyGuardianFormation(player, spellId);
         if (spellId == SPELL_GUARDIAN_TOWER_FORMATION)
@@ -1622,7 +1623,7 @@ void HandleAscensionClassMechanicsAuraApply(Player* player, std::uint32_t spellI
         return;
     }
 
-    if (player->getClass() == CLASS_GUARDIAN &&
+    if (PlaysClass(player, CLASS_GUARDIAN) &&
         spellId == SPELL_GUARDIAN_FOOTMANS_CALLING)
     {
         if (player->HasAura(SPELL_GUARDIAN_TOWER_FORMATION))
@@ -1632,7 +1633,7 @@ void HandleAscensionClassMechanicsAuraApply(Player* player, std::uint32_t spellI
         return;
     }
 
-    if (player->getClass() == CLASS_RANGER && spellId == SPELL_RANGER_ELUDE)
+    if (PlaysClass(player, CLASS_RANGER) && spellId == SPELL_RANGER_ELUDE)
     {
         player->CastSpell(player, SPELL_RANGER_ELUDE_EFFECTS, true);
         player->CastSpell(player, SPELL_RANGER_ELUDE_SPEED_PENALTY, true);
@@ -1645,7 +1646,7 @@ void HandleAscensionClassMechanicsAuraApply(Player* player, std::uint32_t spellI
         }
     }
 
-    else if (player->getClass() == CLASS_RANGER &&
+    else if (PlaysClass(player, CLASS_RANGER) &&
         std::find(RANGER_QUIVERS.begin(), RANGER_QUIVERS.end(), spellId) !=
             RANGER_QUIVERS.end())
     {
@@ -1661,13 +1662,13 @@ void HandleAscensionClassMechanicsAuraRemove(Player* player, std::uint32_t spell
         return;
 
     auto formation = std::find(GUARDIAN_FORMATIONS.begin(), GUARDIAN_FORMATIONS.end(), spellId);
-    if (player->getClass() == CLASS_GUARDIAN && formation != GUARDIAN_FORMATIONS.end())
+    if (PlaysClass(player, CLASS_GUARDIAN) && formation != GUARDIAN_FORMATIONS.end())
     {
         RemoveGuardianFormationHelpers(player);
         return;
     }
 
-    if (player->getClass() == CLASS_GUARDIAN &&
+    if (PlaysClass(player, CLASS_GUARDIAN) &&
         spellId == SPELL_GUARDIAN_FOOTMANS_CALLING)
     {
         player->RemoveAurasDueToSpell(
@@ -1675,7 +1676,7 @@ void HandleAscensionClassMechanicsAuraRemove(Player* player, std::uint32_t spell
         return;
     }
 
-    if (player->getClass() == CLASS_GUARDIAN && !removedByDeath && player->IsAlive() && !player->IsCharmed())
+    if (PlaysClass(player, CLASS_GUARDIAN) && !removedByDeath && player->IsAlive() && !player->IsCharmed())
         if (SpellInfo const* removed = sSpellMgr->GetSpellInfo(spellId))
             if (removed->HasAura(SPELL_AURA_MOD_CHARM) || removed->HasAura(SPELL_AURA_MOD_POSSESS) ||
                 removed->HasAura(SPELL_AURA_AOE_CHARM))
@@ -1686,16 +1687,16 @@ void HandleAscensionClassMechanicsAuraRemove(Player* player, std::uint32_t spell
                         return;
                     }
 
-    if (player->getClass() == CLASS_RANGER && spellId == SPELL_RANGER_ELUDE)
+    if (PlaysClass(player, CLASS_RANGER) && spellId == SPELL_RANGER_ELUDE)
     {
         player->RemoveAurasDueToSpell(SPELL_RANGER_ELUDE_EFFECTS);
         player->RemoveAurasDueToSpell(SPELL_RANGER_ELUDE_SPEED_PENALTY);
         ApplyRangerEludeExitEffects(player, removedByDeath);
     }
 
-    if (player->getClass() == CLASS_RANGER && spellId == SPELL_RANGER_ELUSIVE_CHARACTER)
+    if (PlaysClass(player, CLASS_RANGER) && spellId == SPELL_RANGER_ELUSIVE_CHARACTER)
         player->RemoveAurasDueToSpell(SPELL_RANGER_ELUSIVE_CHARACTER_EFFECTS);
 
-    if (player->getClass() == CLASS_RANGER && spellId == SPELL_RANGER_FOREST_DWELLER)
+    if (PlaysClass(player, CLASS_RANGER) && spellId == SPELL_RANGER_FOREST_DWELLER)
         RefreshRangerEludePenalty(player);
 }

@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "AscensionFelsworn.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionFelswornData.h"
 #include "CellImpl.h"
 #include "Creature.h"
@@ -29,7 +30,7 @@ std::mutex stateMutex;
 Player* Owner(Unit const* unit)
 {
     Player* player = unit ? const_cast<Unit*>(unit)->ToPlayer() : nullptr;
-    return player && player->getClass() == CLASS_DEMON_HUNTER ? player : nullptr;
+    return player && PlaysClass(player, CLASS_DEMON_HUNTER) ? player : nullptr;
 }
 FelswornState& State(Player* player)
 {

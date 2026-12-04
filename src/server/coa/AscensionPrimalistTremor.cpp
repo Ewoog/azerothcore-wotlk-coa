@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
@@ -33,7 +34,7 @@ float TremorTickMultiplier(int32 tick, int32 ticks)
 
 void EnergizeTremor(Unit* caster, SpellInfo const* info, uint32 damage)
 {
-    if (caster && caster->IsPlayer() && caster->getClass() == CLASS_WILDWALKER &&
+    if (caster && caster->IsPlayer() && PlaysClass(caster, CLASS_WILDWALKER) &&
         caster->IsAlive() && damage && info && info->SpellFamilyName == 37 &&
         sSpellMgr->GetFirstSpellInChain(info->Id) == SeismicTremor)
         caster->CastSpell(caster, TremorRage, TRIGGERED_FULL_MASK);
@@ -71,7 +72,7 @@ class aura_ascension_seismic_tremor_ramp : public AuraScript
     bool Load() override
     {
         Unit* caster = GetCaster();
-        return caster && caster->IsPlayer() && caster->getClass() == CLASS_WILDWALKER &&
+        return caster && caster->IsPlayer() && PlaysClass(caster, CLASS_WILDWALKER) &&
             GetSpellInfo()->SpellFamilyName == 37 &&
             sSpellMgr->GetFirstSpellInChain(GetSpellInfo()->Id) == SeismicTremor;
     }

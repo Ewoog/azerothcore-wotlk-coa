@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "SpellAuraEffects.h"
 #include "SpellInfo.h"
@@ -26,7 +27,7 @@ public:
     void ModifySpellEffectBaseValue(Unit const* caster, SpellInfo const* info, uint8 index,
         float& value) override
     {
-        if (caster && caster->IsPlayer() && caster->getClass() == CLASS_STORMBRINGER &&
+        if (caster && caster->IsPlayer() && PlaysClass(caster, CLASS_STORMBRINGER) &&
             info->Id == SurgeOfMight && index == EFFECT_0)
             value += 0.7f * float(std::max(0,
                 const_cast<Unit*>(caster)->SpellBaseDamageBonusDone(SPELL_SCHOOL_MASK_NATURE)));

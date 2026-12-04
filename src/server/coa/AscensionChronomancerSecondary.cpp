@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "ObjectAccessor.h"
+#include "AscensionHeroClasses.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
@@ -60,7 +61,7 @@ constexpr uint32 AnomalySpikeFamilyFlag0 = 0x08000000;
 Player* SecondaryChronomancer(Unit* unit)
 {
     Player* player = unit ? unit->ToPlayer() : nullptr;
-    return player && player->getClass() == CLASS_CHRONOMANCER && player->IsAlive() && player->IsInWorld()
+    return player && PlaysClass(player, CLASS_CHRONOMANCER) && player->IsAlive() && player->IsInWorld()
         ? player : nullptr;
 }
 
@@ -363,7 +364,7 @@ class aura_ascension_echo_duration : public AuraScript
     bool Load() override
     {
         return GetCaster() == GetUnitOwner() && GetCaster() && GetCaster()->IsPlayer() &&
-            GetCaster()->getClass() == CLASS_CHRONOMANCER;
+            PlaysClass(GetCaster(), CLASS_CHRONOMANCER);
     }
 
     void Sync(AuraEffect const*, AuraEffectHandleModes)

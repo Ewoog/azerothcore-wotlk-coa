@@ -641,8 +641,8 @@ int32 AuraEffect::CalculateAmount(Unit* caster)
     {
         Unit* target = GetBase()->GetUnitOwner();
         if (Unit* caster = GetCaster(); caster && caster->IsPlayer() &&
-            ((caster->ToPlayer()->getClass() == CLASS_PYROMANCER && m_spellInfo->SpellFamilyName == 30) ||
-             (caster->ToPlayer()->getClass() == CLASS_CULTIST && m_spellInfo->SpellFamilyName == 31)))
+            ((caster->ToPlayer()->PlaysClass(CLASS_PYROMANCER) && m_spellInfo->SpellFamilyName == 30) ||
+             (caster->ToPlayer()->PlaysClass(CLASS_CULTIST) && m_spellInfo->SpellFamilyName == 31)))
             target = caster;
         float const absorbMultiplier = target->GetTotalAuraMultiplier(
             SPELL_AURA_ASCENSION_MOD_ABSORB_AMOUNT_PCT, [this](AuraEffect const* aurEff)
@@ -2191,7 +2191,7 @@ void AuraEffect::HandleAuraModShapeshift(AuraApplication const* aurApp, uint8 mo
 
         case FORM_VENOMANCER_SPIDER:
         case FORM_VENOMANCER_BEETLE:
-            if (target->IsPlayer() && target->getClass() == CLASS_PROPHET) // Venomancer
+            if (target->IsPlayer() && target->PlaysClass(CLASS_PROPHET)) // Venomancer
                 PowerType = form == FORM_VENOMANCER_SPIDER ? POWER_ENERGY : POWER_RAGE;
             break;
 
@@ -3386,7 +3386,7 @@ void AuraEffect::HandleAuraModPacify(AuraApplication const* aurApp, uint8 mode, 
         // do not remove unit flag if there are more than this auraEffect of that kind on unit on unit
         constexpr uint32 Liquify = 806310;
         if (target->HasPacifyAura() || target->HasPacifySilenceAura() ||
-            (target->IsPlayer() && target->getClass() == CLASS_SON_OF_ARUGAL && target->HasAura(Liquify)))
+            (target->IsPlayer() && target->PlaysClass(CLASS_SON_OF_ARUGAL) && target->HasAura(Liquify)))
             return;
         target->RemoveUnitFlag(UNIT_FLAG_PACIFIED);
     }

@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "ObjectAccessor.h"
+#include "AscensionHeroClasses.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
@@ -16,7 +17,7 @@ constexpr uint32 HookRoot = 800360;
 Player* HookRanger(Unit* caster)
 {
     Player* player = caster ? caster->ToPlayer() : nullptr;
-    return player && player->getClass() == CLASS_RANGER ? player : nullptr;
+    return player && PlaysClass(player, CLASS_RANGER) ? player : nullptr;
 }
 
 Unit* HookTarget(Player* player)

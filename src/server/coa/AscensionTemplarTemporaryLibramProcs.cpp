@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "SpellAuraEffects.h"
 #include "SpellInfo.h"
@@ -79,7 +80,7 @@ class spell_ascension_templar_temporary_libram : public AuraScript
     {
         Unit* owner = GetTarget();
         Player* player = owner ? owner->ToPlayer() : nullptr;
-        if (!player || player->getClass() != CLASS_MONK || GetCaster() != owner || eventInfo.GetActor() != owner ||
+        if (!player || !PlaysClass(player, CLASS_MONK) || GetCaster() != owner || eventInfo.GetActor() != owner ||
             !IsCurrentTemporaryLibramTalent(GetSpellInfo()))
             return false;
 

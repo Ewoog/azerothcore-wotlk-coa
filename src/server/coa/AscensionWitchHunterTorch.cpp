@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
@@ -35,7 +36,7 @@ class spell_ascension_witch_hunter_torch_stacks : public AuraScript
     bool Load() override
     {
         Unit* caster = GetCaster();
-        return caster && caster->IsPlayer() && caster->getClass() == CLASS_WITCH_HUNTER && caster == GetUnitOwner();
+        return caster && caster->IsPlayer() && PlaysClass(caster, CLASS_WITCH_HUNTER) && caster == GetUnitOwner();
     }
 
     bool CheckProc(ProcEventInfo& eventInfo)
@@ -88,7 +89,7 @@ class spell_ascension_witch_hunter_pyro_torchlight : public SpellScript
     bool Load() override
     {
         Unit* caster = GetCaster();
-        return caster && caster->IsPlayer() && caster->getClass() == CLASS_WITCH_HUNTER && !GetSpell()->IsTriggered();
+        return caster && caster->IsPlayer() && PlaysClass(caster, CLASS_WITCH_HUNTER) && !GetSpell()->IsTriggered();
     }
 
     void ResetTorchlight()

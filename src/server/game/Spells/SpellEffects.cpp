@@ -413,14 +413,14 @@ void ModifyAscensionAuraStacks(Unit* caster, Unit* target, uint32 auraSpellId, i
     // resource mutation, not the rest of the spell or normal Static spending.
     if (delta > 0 && auraSpellId == ASCENSION_STATIC_AURA)
         if (Player* player = target->ToPlayer())
-            if (player->getClass() == CLASS_STORMBRINGER &&
+            if (player->PlaysClass(CLASS_STORMBRINGER) &&
                 player->HasAura(ASCENSION_THUNDER_WARD_AURA))
                 return;
 
     // Some Static consumers use native stack effects instead of a module cost.
     if (delta < 0 && auraSpellId == ASCENSION_STATIC_AURA && caster == target)
         if (Player* player = target->ToPlayer())
-            if (player->getClass() == CLASS_STORMBRINGER && player->HasAura(ASCENSION_CHARGED_CONDUIT_AURA))
+            if (player->PlaysClass(CLASS_STORMBRINGER) && player->HasAura(ASCENSION_CHARGED_CONDUIT_AURA))
                 return;
 
     if (Aura* aura = target->GetAura(auraSpellId))
@@ -3743,7 +3743,7 @@ void Spell::EffectDispel(SpellEffIndex effIndex)
     sScriptMgr->OnSpellSuccessfulDispel(this, unitTarget, effIndex, uint32(success_list.size()));
 
     if (m_spellInfo->SpellFamilyName == 31 && m_spellInfo->Id == 520151 &&
-        m_caster->IsPlayer() && m_caster->getClass() == CLASS_CULTIST)
+        m_caster->IsPlayer() && m_caster->PlaysClass(CLASS_CULTIST))
         m_caster->CastSpell(m_caster, 520152, true);
 
     // Devour Magic
@@ -4302,7 +4302,7 @@ void Spell::EffectSummonPet(SpellEffIndex effIndex)
     }
 
     Pet* OldSummon = owner->GetPet();
-    bool const keepsPetCooldowns = owner->getClass() == CLASS_TINKER;
+    bool const keepsPetCooldowns = owner->PlaysClass(CLASS_TINKER);
 
     // if pet requested type already exist
     if (OldSummon)

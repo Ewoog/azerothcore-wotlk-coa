@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "SpellInfo.h"
 
@@ -17,7 +18,7 @@ public:
     void ModifySpellEffectBaseValue(Unit const* caster, SpellInfo const* info, uint8 index,
         float& value) override
     {
-        if (!caster || !caster->IsPlayer() || caster->getClass() != CLASS_WILDWALKER ||
+        if (!caster || !caster->IsPlayer() || !PlaysClass(caster, CLASS_WILDWALKER) ||
             info->Id != TornToShredsBleed || index != EFFECT_0 ||
             info->Effects[EFFECT_0].ApplyAuraName != SPELL_AURA_PERIODIC_DAMAGE)
             return;

@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionClassMechanics12To17.h"
+#include "AscensionHeroClasses.h"
 #include "Creature.h"
 #include "Player.h"
 #include "Spell.h"
@@ -106,7 +107,7 @@ void RestoreAllEnergy(Player* player)
 void HandleAscensionClassMechanics12To17CalculatedTarget(Spell* spell,
     Player* player, Unit* target, TargetInfo& targetInfo)
 {
-    if (!spell || !player || !target || player->getClass() != CLASS_BARBARIAN)
+    if (!spell || !player || !target || !PlaysClass(player, CLASS_BARBARIAN))
         return;
 
     if (player->HasAura(SPELL_BARBARIAN_GIANT_TOSSER) &&
@@ -126,7 +127,7 @@ void HandleAscensionClassMechanics12To17Hit(Spell* spell, Player* player,
         return;
 
     std::uint32_t spellId = spell->GetSpellInfo()->Id;
-    if (player->getClass() == CLASS_BARBARIAN && player->HasAura(SPELL_BARBARIAN_THIRST_FOR_BATTLE) &&
+    if (PlaysClass(player, CLASS_BARBARIAN) && player->HasAura(SPELL_BARBARIAN_THIRST_FOR_BATTLE) &&
         IsSpellInRanges(spellId, BARBARIAN_SMASH) &&
         IsSuccessfulHostileHit(player, target, missInfo, damage ? damage : IsTrainingDummy(target)))
         player->CastSpell(player, SPELL_BARBARIAN_THIRST_ENERGIZE, true);
@@ -134,80 +135,86 @@ void HandleAscensionClassMechanics12To17Hit(Spell* spell, Player* player,
     if (!IsSuccessfulHostileHit(player, target, missInfo, damage))
         return;
 
-    switch (player->getClass())
+    for (std::uint8_t classId : {CLASS_BARBARIAN, CLASS_DEMON_HUNTER, CLASS_STORMBRINGER})
     {
-        case CLASS_BARBARIAN:
+        if (!PlaysClass(player, classId))
+            continue;
+
+        switch (classId)
         {
-            if (IsSpellInRanges(spellId, BARBARIAN_HEADHUNTERS_SPEAR))
+            case CLASS_BARBARIAN:
             {
-                player->CastSpell(player,
-                    SPELL_BARBARIAN_HEADHUNTER_ENERGIZE, true);
-                if (player->HasAura(SPELL_BARBARIAN_GIANT_TOSSER) &&
-                    player->GetDistance(target) >
-                        BARBARIAN_GIANT_TOSSER_MINIMUM_DISTANCE)
+                if (IsSpellInRanges(spellId, BARBARIAN_HEADHUNTERS_SPEAR))
                 {
                     player->CastSpell(player,
-                        SPELL_BARBARIAN_GIANT_TOSSER_ENERGIZE, true);
+                        SPELL_BARBARIAN_HEADHUNTER_ENERGIZE, true);
+                    if (player->HasAura(SPELL_BARBARIAN_GIANT_TOSSER) &&
+                        player->GetDistance(target) >
+                            BARBARIAN_GIANT_TOSSER_MINIMUM_DISTANCE)
+                    {
+                        player->CastSpell(player,
+                            SPELL_BARBARIAN_GIANT_TOSSER_ENERGIZE, true);
+                    }
                 }
-            }
 
-            if (critical && player->HasAura(SPELL_BARBARIAN_RELENTLESS) &&
-                (IsSpellInRanges(spellId, BARBARIAN_ANCESTRAL_STRIKE) ||
-                    IsSpellInRanges(spellId, BARBARIAN_BRUTAL_SWING)))
-            {
-                player->ModifyPower(POWER_ENERGY,
-                    BARBARIAN_RELENTLESS_ENERGY);
-            }
+                if (critical && player->HasAura(SPELL_BARBARIAN_RELENTLESS) &&
+                    (IsSpellInRanges(spellId, BARBARIAN_ANCESTRAL_STRIKE) ||
+                        IsSpellInRanges(spellId, BARBARIAN_BRUTAL_SWING)))
+                {
+                    player->ModifyPower(POWER_ENERGY,
+                        BARBARIAN_RELENTLESS_ENERGY);
+                }
 
-            if (critical && player->HasAura(SPELL_BARBARIAN_BATTLE_RHYTHM))
-            {
-                player->CastSpell(player,
-                    SPELL_BARBARIAN_BATTLE_RHYTHM_ENERGIZE, true);
-            }
+                if (critical && player->HasAura(SPELL_BARBARIAN_BATTLE_RHYTHM))
+                {
+                    player->CastSpell(player,
+                        SPELL_BARBARIAN_BATTLE_RHYTHM_ENERGIZE, true);
+                }
 
-            if (player->HasAura(SPELL_BARBARIAN_BEHEADER) &&
-                IsSpellInRanges(spellId, BARBARIAN_DECAPITATE) &&
-                !target->IsAlive())
-            {
-                RestoreAllEnergy(player);
+                if (player->HasAura(SPELL_BARBARIAN_BEHEADER) &&
+                    IsSpellInRanges(spellId, BARBARIAN_DECAPITATE) &&
+                    !target->IsAlive())
+                {
+                    RestoreAllEnergy(player);
+                }
+                break;
             }
-            break;
+            case CLASS_DEMON_HUNTER:
+            {
+                if (spellId == SPELL_FELSWORN_TYRANTS_GAZE)
+                {
+                    player->CastSpell(player,
+                        SPELL_FELSWORN_TYRANTS_GAZE_HEAL, true);
+                }
+                break;
+            }
+            case CLASS_STORMBRINGER:
+            {
+                if (critical && player->HasAura(SPELL_STORMBRINGER_STATIC_ELECTRICITY) &&
+                    IsSpellInRanges(spellId, STORMBRINGER_TORRENTIAL_WRATH) &&
+                    !spell->GetScriptValue(SPELL_STORMBRINGER_STATIC_ELECTRICITY))
+                {
+                    spell->SetScriptValue(SPELL_STORMBRINGER_STATIC_ELECTRICITY, 1);
+                    player->SummonCreature(NPC_STORMBRINGER_ELECTRIFIED_WATER,
+                        player->GetPosition(), TEMPSUMMON_TIMED_DESPAWN,
+                        STORMBRINGER_ELECTRIFIED_WATER_DURATION);
+                }
+
+                if (IsSpellInRanges(spellId, STORMBRINGER_TORRENTIAL_WRATH) &&
+                    target->HasAura(SPELL_STORMBRINGER_STORMCLOUD, player->GetGUID()))
+                {
+                    player->CastSpell(target, SPELL_STORMBRINGER_GEYSER, true);
+                }
+
+                if (critical && player->HasAura(SPELL_STORMBRINGER_THUNDER_KING))
+                {
+                    player->CastSpell(target, SPELL_STORMBRINGER_THUNDER_FIST, true);
+                    player->CastSpell(player, SPELL_STORMBRINGER_RAGING_STORM, true);
+                }
+                break;
+            }
+            default:
+                break;
         }
-        case CLASS_DEMON_HUNTER:
-        {
-            if (spellId == SPELL_FELSWORN_TYRANTS_GAZE)
-            {
-                player->CastSpell(player,
-                    SPELL_FELSWORN_TYRANTS_GAZE_HEAL, true);
-            }
-            break;
-        }
-        case CLASS_STORMBRINGER:
-        {
-            if (critical && player->HasAura(SPELL_STORMBRINGER_STATIC_ELECTRICITY) &&
-                IsSpellInRanges(spellId, STORMBRINGER_TORRENTIAL_WRATH) &&
-                !spell->GetScriptValue(SPELL_STORMBRINGER_STATIC_ELECTRICITY))
-            {
-                spell->SetScriptValue(SPELL_STORMBRINGER_STATIC_ELECTRICITY, 1);
-                player->SummonCreature(NPC_STORMBRINGER_ELECTRIFIED_WATER,
-                    player->GetPosition(), TEMPSUMMON_TIMED_DESPAWN,
-                    STORMBRINGER_ELECTRIFIED_WATER_DURATION);
-            }
-
-            if (IsSpellInRanges(spellId, STORMBRINGER_TORRENTIAL_WRATH) &&
-                target->HasAura(SPELL_STORMBRINGER_STORMCLOUD, player->GetGUID()))
-            {
-                player->CastSpell(target, SPELL_STORMBRINGER_GEYSER, true);
-            }
-
-            if (critical && player->HasAura(SPELL_STORMBRINGER_THUNDER_KING))
-            {
-                player->CastSpell(target, SPELL_STORMBRINGER_THUNDER_FIST, true);
-                player->CastSpell(player, SPELL_STORMBRINGER_RAGING_STORM, true);
-            }
-            break;
-        }
-        default:
-            break;
     }
 }

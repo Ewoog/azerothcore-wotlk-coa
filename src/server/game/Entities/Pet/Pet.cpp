@@ -866,7 +866,7 @@ void Pet::Update(uint32 diff)
                 }
 
                 // CoA: Wildwalker pets are always happy (Ascension changelog 70528)
-                if (getPetType() == HUNTER_PET && GetOwner()->getClass() == CLASS_WILDWALKER)
+                if (getPetType() == HUNTER_PET && GetOwner()->PlaysClass(CLASS_WILDWALKER))
                 {
                     if (GetPower(POWER_HAPPINESS) != GetMaxPower(POWER_HAPPINESS))
                         SetPower(POWER_HAPPINESS, GetMaxPower(POWER_HAPPINESS));

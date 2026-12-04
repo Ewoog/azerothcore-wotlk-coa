@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionBattlegroundCombat.h"
+#include "AscensionHeroClasses.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
@@ -26,7 +27,7 @@ Player* PrimalistCaster(Spell* spell)
     if (!spell || spell->IsTriggered() || spell->GetSpellInfo()->SpellFamilyName != 37)
         return nullptr;
     Player* player = spell->GetCaster()->ToPlayer();
-    return player && player->getClass() == CLASS_WILDWALKER && player->IsAlive() ? player : nullptr;
+    return player && PlaysClass(player, CLASS_WILDWALKER) && player->IsAlive() ? player : nullptr;
 }
 
 class primalist_seismic_resources : public AllSpellScript
@@ -78,7 +79,7 @@ public:
 
     void ModifySpellEffectBaseValue(Unit const* caster, SpellInfo const* info, uint8 index, float& value) override
     {
-        if (!caster || !caster->IsPlayer() || caster->getClass() != CLASS_WILDWALKER ||
+        if (!caster || !caster->IsPlayer() || !PlaysClass(caster, CLASS_WILDWALKER) ||
             info->SpellFamilyName != 37 || index != EFFECT_0 || info->GetFirstRankSpell()->Id != SeismicSmash ||
             info->Effects[index].Effect != SPELL_EFFECT_SCHOOL_DAMAGE)
             return;

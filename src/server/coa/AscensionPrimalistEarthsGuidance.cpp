@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "SpellAuraEffects.h"
 #include "SpellInfo.h"
@@ -22,7 +23,7 @@ class aura_ascension_earths_guidance : public AuraScript
     bool Check(ProcEventInfo& event)
     {
         Unit* owner = GetTarget();
-        if (!owner->IsPlayer() || owner->getClass() != CLASS_WILDWALKER || !owner->IsAlive() ||
+        if (!owner->IsPlayer() || !PlaysClass(owner, CLASS_WILDWALKER) || !owner->IsAlive() ||
             GetCaster() != owner || event.GetActor() != owner)
             return false;
         if (HealInfo const* heal = event.GetHealInfo())

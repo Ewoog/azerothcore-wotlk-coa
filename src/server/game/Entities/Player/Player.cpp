@@ -3865,7 +3865,7 @@ void Player::removeSpell(uint32 spell_id, uint8 removeSpecMask, bool onlyTempora
         }
     }
 
-    if (getClass() == CLASS_SUN_CLERIC && spell_id == SPELL_VALKYR_GRIP && !HasValkyrGrip())
+    if (PlaysClass(CLASS_SUN_CLERIC) && spell_id == SPELL_VALKYR_GRIP && !HasValkyrGrip())
     {
         SetCanTitanGrip(false);
         if (!HasActiveSpell(SPELL_DUAL_WIELD))
@@ -10667,7 +10667,7 @@ void Player::ApplySpellMod(uint32 spellId, SpellModOp op, T& basevalue, Spell* s
     // The module snapshots readiness before prepare calculates cost/cast time.
     // Keep the modifiers on that cast, including delayed summon effects, without
     // installing permanent empowered auras on the player.
-    if (spell && spell->GetCaster() == this && !spell->IsTriggered() && getClass() == CLASS_SON_OF_ARUGAL &&
+    if (spell && spell->GetCaster() == this && !spell->IsTriggered() && PlaysClass(CLASS_SON_OF_ARUGAL) &&
         spellInfo->SpellFamilyName == 26 && spell->GetSpellInfo()->Id == spellId && !temporaryPet)
     {
         using namespace AscensionBloodmage;
@@ -11497,7 +11497,7 @@ void Player::InitDataForForm(bool reapplyMods)
             }
         case FORM_VENOMANCER_SPIDER:
         case FORM_VENOMANCER_BEETLE:
-            if (getClass() == CLASS_PROPHET) // Venomancer
+            if (PlaysClass(CLASS_PROPHET)) // Venomancer
             {
                 Powers const power = form == FORM_VENOMANCER_SPIDER ? POWER_ENERGY : POWER_RAGE;
                 if (getPowerType() != power)
@@ -14289,12 +14289,12 @@ void Player::SetCanTitanGrip(bool value)
 
 bool Player::HasBurningCommander() const
 {
-    return getClass() == CLASS_DEMON_HUNTER && GetLevel() >= 10 && HasActiveSpell(SPELL_BURNING_COMMANDER);
+    return PlaysClass(CLASS_DEMON_HUNTER) && GetLevel() >= 10 && HasActiveSpell(SPELL_BURNING_COMMANDER);
 }
 
 bool Player::HasValkyrGrip() const
 {
-    return getClass() == CLASS_SUN_CLERIC && HasActiveSpell(SPELL_VALKYR_GRIP);
+    return PlaysClass(CLASS_SUN_CLERIC) && HasActiveSpell(SPELL_VALKYR_GRIP);
 }
 
 bool Player::CanTitanGrip(ItemTemplate const* weapon) const

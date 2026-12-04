@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "SpellAuras.h"
 #include "SpellInfo.h"
@@ -21,7 +22,7 @@ class spell_ascension_battle_cleric_paragon : public SpellScript
     bool Load() override
     {
         return GetSpellInfo()->Id == SPELL_PARAGON && GetCaster()->IsPlayer() &&
-            GetCaster()->getClass() == CLASS_SUN_CLERIC;
+            PlaysClass(GetCaster(), CLASS_SUN_CLERIC);
     }
 
     void ShortenCooldown()
@@ -47,7 +48,7 @@ class aura_ascension_battle_cleric : public AuraScript
     bool Load() override
     {
         return GetCaster() && GetCaster() == GetUnitOwner() && GetCaster()->IsPlayer() &&
-            GetCaster()->getClass() == CLASS_SUN_CLERIC;
+            PlaysClass(GetCaster(), CLASS_SUN_CLERIC);
     }
 
     void Apply(AuraEffect const*, AuraEffectHandleModes)

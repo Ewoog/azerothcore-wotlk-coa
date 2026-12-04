@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionPooledVitality.h"
+#include "AscensionHeroClasses.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "Random.h"
@@ -60,7 +61,7 @@ bool IsRank(std::array<uint32, N> const& ranks, uint32 id)
 Player* Bloodmage(Unit* unit)
 {
     Player* player = unit ? unit->ToPlayer() : nullptr;
-    return player && player->getClass() == CLASS_SON_OF_ARUGAL && player->IsAlive() && player->IsInWorld()
+    return player && PlaysClass(player, CLASS_SON_OF_ARUGAL) && player->IsAlive() && player->IsInWorld()
         ? player : nullptr;
 }
 

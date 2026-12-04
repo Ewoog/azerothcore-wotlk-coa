@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
@@ -86,8 +87,8 @@ class aura_ascension_resource_talent : public AuraScript
     void Calculate(AuraEffect const*, int32& amount, bool&)
     {
         Unit* owner = GetUnitOwner();
-        bool felsworn = GetId() == Felheart && owner->IsPlayer() && owner->getClass() == CLASS_DEMON_HUNTER;
-        bool bloodmage = GetId() == RecklessAbandon && owner->IsPlayer() && owner->getClass() == CLASS_SON_OF_ARUGAL;
+        bool felsworn = GetId() == Felheart && owner->IsPlayer() && PlaysClass(owner, CLASS_DEMON_HUNTER);
+        bool bloodmage = GetId() == RecklessAbandon && owner->IsPlayer() && PlaysClass(owner, CLASS_SON_OF_ARUGAL);
         amount *= felsworn ? GetResourceAuraStackCount(owner, Felfury) :
             bloodmage ? GetResourceAuraStackCount(owner, Thirst) : 0;
     }
@@ -111,8 +112,8 @@ class aura_ascension_resource_talent_refresh : public AuraScript
     void RefreshTalentBonusForResourceStacks(uint32 stacks)
     {
         Unit* owner = GetTarget();
-        if (!owner->IsPlayer() || (GetId() == Felfury ? owner->getClass() != CLASS_DEMON_HUNTER :
-            owner->getClass() != CLASS_SON_OF_ARUGAL))
+        if (!owner->IsPlayer() || (GetId() == Felfury ? !PlaysClass(owner, CLASS_DEMON_HUNTER) :
+            !PlaysClass(owner, CLASS_SON_OF_ARUGAL)))
             return;
         uint32 talent = GetId() == Felfury ? Felheart : RecklessAbandon;
         if (Aura* aura = owner->GetAura(talent))
@@ -123,7 +124,7 @@ class aura_ascension_resource_talent_refresh : public AuraScript
 
     void ApplyInsatiableWithoutResettingPenaltyTimer(Unit* owner)
     {
-        if (GetId() == Thirst && owner->IsPlayer() && owner->getClass() == CLASS_SON_OF_ARUGAL &&
+        if (GetId() == Thirst && owner->IsPlayer() && PlaysClass(owner, CLASS_SON_OF_ARUGAL) &&
             GetStackAmount() >= GetSpellInfo()->CalcMaxAuraStacks(owner) &&
             !owner->HasAura(Insatiable, owner->GetGUID()))
             owner->CastSpell(owner, Insatiable, true);
@@ -134,7 +135,7 @@ class aura_ascension_resource_talent_refresh : public AuraScript
         RefreshTalentBonusForResourceStacks(GetStackAmount());
         ApplyInsatiableWithoutResettingPenaltyTimer(GetTarget());
         Unit* owner = GetTarget();
-        if (GetId() == Thirst && owner->IsPlayer() && owner->getClass() == CLASS_SON_OF_ARUGAL)
+        if (GetId() == Thirst && owner->IsPlayer() && PlaysClass(owner, CLASS_SON_OF_ARUGAL))
         {
             if (!owner->HasAura(ThirstCastSpeed, owner->GetGUID()))
                 owner->AddAura(sSpellMgr->GetSpellInfo(ThirstCastSpeed), 1 << EFFECT_2, owner);
@@ -150,7 +151,7 @@ class aura_ascension_resource_talent_refresh : public AuraScript
     {
         RefreshTalentBonusForResourceStacks(0);
         Unit* owner = GetTarget();
-        if (GetId() == Thirst && owner->IsPlayer() && owner->getClass() == CLASS_SON_OF_ARUGAL)
+        if (GetId() == Thirst && owner->IsPlayer() && PlaysClass(owner, CLASS_SON_OF_ARUGAL))
         {
             owner->RemoveAurasDueToSpell(ThirstCastSpeed, owner->GetGUID());
             owner->RemoveAurasDueToSpell(Insatiable, owner->GetGUID());
@@ -176,7 +177,7 @@ class aura_ascension_bloodmage_thirst_rage : public AuraScript
     void Apply(AuraEffect const*, AuraEffectHandleModes)
     {
         Unit* owner = GetTarget();
-        if (!owner->IsPlayer() || owner->ToPlayer()->getClass() != CLASS_SON_OF_ARUGAL)
+        if (!owner->IsPlayer() || !PlaysClass(owner->ToPlayer(), CLASS_SON_OF_ARUGAL))
             return;
         uint8 stacks = GetStackAmount();
         if (stacks > stacksEnergized)
@@ -208,7 +209,7 @@ public:
     void OnSpellCalculatedTarget(Spell* spell, Unit*, TargetInfo& result) override
     {
         Unit* caster = spell->GetCaster();
-        if (!caster->IsPlayer() || caster->getClass() != CLASS_STORMBRINGER || spell->IsTriggered() ||
+        if (!caster->IsPlayer() || !PlaysClass(caster, CLASS_STORMBRINGER) || spell->IsTriggered() ||
             sSpellMgr->GetFirstSpellInChain(spell->GetSpellInfo()->Id) != ArmOfThorim)
             return;
         if (AuraEffect const* talent = caster->GetAuraEffect(Superconductor, EFFECT_0))

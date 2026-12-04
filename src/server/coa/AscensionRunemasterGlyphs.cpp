@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionRunemasterGlyphs.h"
+#include "AscensionHeroClasses.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
@@ -72,7 +73,7 @@ bool IsGlyphHelper(uint32 id)
 
 bool IsRunemaster(Unit* caster)
 {
-    return caster && caster->IsPlayer() && caster->getClass() == CLASS_SPIRIT_MAGE;
+    return caster && caster->IsPlayer() && PlaysClass(caster, CLASS_SPIRIT_MAGE);
 }
 
 void GenerateGlyph(Unit* caster)

@@ -1,4 +1,5 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
+#include "AscensionHeroClasses.h"
 #include "AscensionBattlegroundCombat.h"
 #include "AscensionStarcaller.h"
 #include "CellImpl.h"
@@ -24,7 +25,7 @@ std::mutex stateMutex;
 Player* Owner(Unit const* unit)
 {
     Player* player = unit ? const_cast<Unit*>(unit)->ToPlayer() : nullptr;
-    return player && player->getClass() == 26 ? player : nullptr;
+    return player && PlaysClass(player, CLASS_STARCALLER) ? player : nullptr;
 }
 StarcallerState& State(Player* player)
 {

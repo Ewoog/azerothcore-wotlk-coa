@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionBattlegroundCombat.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionWitchHunterCompletion.h"
 #include "AscensionWitchHunterCoefficients.h"
 #include "CellImpl.h"
@@ -25,7 +26,7 @@ namespace AscensionWitchHunter
 Player* Owner(Unit* unit)
 {
     Player* player = unit ? unit->ToPlayer() : nullptr;
-    return player && player->getClass() == CLASS_WITCH_HUNTER ? player : nullptr;
+    return player && PlaysClass(player, CLASS_WITCH_HUNTER) ? player : nullptr;
 }
 
 Unit* Hound(Player* player)
@@ -540,7 +541,7 @@ struct AutoShotHasteApplied final : DataMap::Base
 void SyncAutoShotHaste(Player* player)
 {
     bool const applied = player->CustomData.Get<AutoShotHasteApplied>(AutoShotHasteKey) != nullptr;
-    bool const wanted = player->getClass() == CLASS_WITCH_HUNTER && player->HasSpell(SPELL_AUTO_SHOT);
+    bool const wanted = PlaysClass(player, CLASS_WITCH_HUNTER) && player->HasSpell(SPELL_AUTO_SHOT);
     if (applied == wanted)
         return;
 
@@ -577,7 +578,7 @@ class witch_hunter_resources : public PlayerScript
 
     bool OnPlayerHasActivePowerType(Player const* player, Powers power) override
     {
-        return player && player->getClass() == CLASS_WITCH_HUNTER && power == POWER_RAGE;
+        return player && PlaysClass(player, CLASS_WITCH_HUNTER) && power == POWER_RAGE;
     }
 };
 
@@ -597,7 +598,7 @@ class witch_hunter_scaling : public UnitScript
             effect->GetBase()->GetType() != UNIT_AURA_TYPE)
             return;
         Player* player = caster->GetCharmerOrOwnerPlayerOrPlayerItself();
-        if (!player || player->getClass() != CLASS_WITCH_HUNTER)
+        if (!player || !PlaysClass(player, CLASS_WITCH_HUNTER))
             return;
         Unit* victim = effect->GetBase()->GetUnitOwner();
         if (uint32 raw = VictimAttackerBonus(victim, effect->GetId(), effect->GetEffIndex()))
@@ -618,7 +619,7 @@ class witch_hunter_scaling : public UnitScript
         if (attacker->GetEntry() != 50124 && attacker->GetEntry() != 50224)
             return;
         Player* player = attacker->GetCharmerOrOwnerPlayerOrPlayerItself();
-        if (!player || player->getClass() != CLASS_WITCH_HUNTER)
+        if (!player || !PlaysClass(player, CLASS_WITCH_HUNTER))
             return;
         crit += int32(std::max(0.0f, player->GetFloatValue(PLAYER_RANGED_CRIT_PERCENTAGE) - 5.0f) * 100);
         miss = std::max(0, miss - int32(std::max(0.0f, player->m_modRangedHitChance) * 100));
@@ -630,7 +631,7 @@ class witch_hunter_scaling : public UnitScript
     void ModifySpellEffectBaseValue(Unit const* caster, SpellInfo const* info, uint8 index, float& value) override
     {
         Player* player = caster ? caster->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr;
-        if (!player || player->getClass() != CLASS_WITCH_HUNTER)
+        if (!player || !PlaysClass(player, CLASS_WITCH_HUNTER))
             return;
         for (WitchCoefficient const& c : WitchCoefficients)
             if (c.id == info->Id && c.effect == index)

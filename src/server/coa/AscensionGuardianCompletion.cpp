@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionBattlegroundCombat.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionGuardianCompletion.h"
 #include "AscensionClientSpellPatches.h"
 #include "GridNotifiers.h"
@@ -24,7 +25,7 @@ namespace
 Player* GuardianPlayer(Unit* unit)
 {
     Player* player = unit ? unit->ToPlayer() : nullptr;
-    return player && player->getClass() == CLASS_GUARDIAN ? player : nullptr;
+    return player && PlaysClass(player, CLASS_GUARDIAN) ? player : nullptr;
 }
 
 float ShieldValue(Player const* player)
@@ -84,12 +85,12 @@ public:
         if (caster && info->Id == 800629 && !index)
         {
             Player const* owner = caster->GetCharmerOrOwnerPlayerOrPlayerItself();
-            if (owner && owner->getClass() == CLASS_GUARDIAN && owner->HasAura(802296))
+            if (owner && PlaysClass(owner, CLASS_GUARDIAN) && owner->HasAura(802296))
                 value -= 15.0f;
             return;
         }
         Player const* player = caster ? caster->ToPlayer() : nullptr;
-        if (!player || player->getClass() != CLASS_GUARDIAN || info->SpellFamilyName != 24)
+        if (!player || !PlaysClass(player, CLASS_GUARDIAN) || info->SpellFamilyName != 24)
             return;
         uint32 id = info->Id;
         if (!index && AscensionGuardian::Ram(id))

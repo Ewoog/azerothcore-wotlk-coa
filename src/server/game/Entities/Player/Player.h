@@ -2609,7 +2609,7 @@ public:
     void ResummonPetTemporaryUnSummonedIfAny();
     [[nodiscard]] bool IsInTinkerMechsuit() const
     {
-        return getClass() == CLASS_TINKER && !IsInFlight() &&
+        return PlaysClass(CLASS_TINKER) && !IsInFlight() &&
             HasAura(801384, GetGUID()) && HasAura(803451, GetGUID());
     }
     [[nodiscard]] bool IsPetNeedBeTemporaryUnsummoned() const

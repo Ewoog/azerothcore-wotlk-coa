@@ -138,6 +138,8 @@
     "src/server/coa/AscensionHeroBloomingShot.cpp",
     "src/server/coa/AscensionHeroCatFormAbilities.cpp",
     "src/server/coa/AscensionHeroClass.h",
+    "src/server/coa/AscensionHeroClasses.cpp",
+    "src/server/coa/AscensionHeroClasses.h",
     "src/server/coa/AscensionHeroDarkApotheosis.cpp",
     "src/server/coa/AscensionHeroDruid.cpp",
     "src/server/coa/AscensionHeroFireFireFireball.cpp",

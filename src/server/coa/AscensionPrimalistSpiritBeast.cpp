@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionPrimalistSpiritBeast.h"
+#include "AscensionHeroClasses.h"
 #include "Creature.h"
 #include "PetDefines.h"
 #include "Player.h"
@@ -220,7 +221,7 @@ class aura_ascension_primalist_animal_spirit_visual : public AuraScript
 
 bool HasAscensionPrimalistHunterPetContext(Player const* player)
 {
-    if (!player || player->getClass() != CLASS_WILDWALKER)
+    if (!player || !PlaysClass(player, CLASS_WILDWALKER))
         return false;
     if (IsAscensionPrimalistTameEligible(player))
         return true;

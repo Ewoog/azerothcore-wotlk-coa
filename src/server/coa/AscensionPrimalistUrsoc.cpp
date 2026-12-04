@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
@@ -48,7 +49,7 @@ public:
 
     void OnAuraApply(Unit* unit, Aura* aura) override
     {
-        if (!unit || !aura || !unit->IsPlayer() || unit->getClass() != CLASS_WILDWALKER)
+        if (!unit || !aura || !unit->IsPlayer() || !PlaysClass(unit, CLASS_WILDWALKER))
             return;
         if (aura->GetType() != UNIT_AURA_TYPE || aura->GetOwner() != unit)
             return;
@@ -88,7 +89,7 @@ class aura_ascension_son_of_ursoc : public AuraScript
     bool Load() override
     {
         Unit* owner = GetUnitOwner();
-        return owner->IsPlayer() && owner->getClass() == CLASS_WILDWALKER &&
+        return owner->IsPlayer() && PlaysClass(owner, CLASS_WILDWALKER) &&
             GetCasterGUID() == owner->GetGUID();
     }
 

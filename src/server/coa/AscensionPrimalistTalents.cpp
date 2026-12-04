@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Pet.h"
+#include "AscensionHeroClasses.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
@@ -25,7 +26,7 @@ enum PrimalistAbilitySpells : uint32
 Player* Primalist(Unit* unit)
 {
     Player* player = unit ? unit->ToPlayer() : nullptr;
-    return player && player->getClass() == CLASS_WILDWALKER ? player : nullptr;
+    return player && PlaysClass(player, CLASS_WILDWALKER) ? player : nullptr;
 }
 
 class primalist_focus_stats : public GlobalScript

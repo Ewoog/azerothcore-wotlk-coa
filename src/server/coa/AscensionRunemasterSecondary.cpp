@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "AscensionTalentReplacementData.h"
+#include "AscensionHeroClasses.h"
 #include "Player.h"
 #include "Random.h"
 #include "ScriptMgr.h"
@@ -105,7 +106,7 @@ public:
     void OnAuraApply(Unit* unit, Aura* aura) override
     {
         Player* player = unit ? unit->ToPlayer() : nullptr;
-        if (!player || player->getClass() != CLASS_SPIRIT_MAGE || !aura)
+        if (!player || !PlaysClass(player, CLASS_SPIRIT_MAGE) || !aura)
             return;
         uint32 root = sSpellMgr->GetFirstSpellInChain(aura->GetId());
         if (root == SPELL_UNLEASHED_TATTOOS || root == SPELL_FIRE_TATTOO || root == SPELL_WATER_TATTOO)
@@ -115,7 +116,7 @@ public:
     void OnAuraRemove(Unit* unit, AuraApplication* application, AuraRemoveMode) override
     {
         Player* player = unit ? unit->ToPlayer() : nullptr;
-        if (!player || player->getClass() != CLASS_SPIRIT_MAGE || !application)
+        if (!player || !PlaysClass(player, CLASS_SPIRIT_MAGE) || !application)
             return;
         Aura* aura = application->GetBase();
         uint32 root = sSpellMgr->GetFirstSpellInChain(aura->GetId());
@@ -132,7 +133,7 @@ public:
     void ModifySpellEffectBaseValue(Unit const* caster, SpellInfo const* info, uint8 index, float& value) override
     {
         Player* player = caster ? const_cast<Unit*>(caster)->ToPlayer() : nullptr;
-        if (!player || player->getClass() != CLASS_SPIRIT_MAGE || index != EFFECT_0)
+        if (!player || !PlaysClass(player, CLASS_SPIRIT_MAGE) || index != EFFECT_0)
             return;
         if (info->Id == SPELL_LEYSTONE_MANA)
         {
@@ -159,7 +160,7 @@ public:
     void OnSpellCast(Spell* spell, Unit* caster, SpellInfo const* info, bool) override
     {
         Player* player = caster ? caster->ToPlayer() : nullptr;
-        if (!player || player->getClass() != CLASS_SPIRIT_MAGE || !player->IsAlive() || spell->IsTriggered())
+        if (!player || !PlaysClass(player, CLASS_SPIRIT_MAGE) || !player->IsAlive() || spell->IsTriggered())
             return;
         uint32 root = sSpellMgr->GetFirstSpellInChain(info->Id);
         if (root == SPELL_SMOLDER)
@@ -201,7 +202,7 @@ public:
     void OnSpellHitResult(Spell* spell, Unit* target, uint8 miss, uint32 damage, uint32, bool) override
     {
         Player* player = spell->GetCaster()->ToPlayer();
-        if (!player || player->getClass() != CLASS_SPIRIT_MAGE || !player->IsAlive() || !player->IsInWorld() ||
+        if (!player || !PlaysClass(player, CLASS_SPIRIT_MAGE) || !player->IsAlive() || !player->IsInWorld() ||
             spell->IsTriggered() || !damage ||
             miss != SPELL_MISS_NONE || !target || !target->IsAlive() || target == player ||
             player->IsFriendlyTo(target) || !player->GetWeaponForAttack(OFF_ATTACK, true) ||
@@ -232,7 +233,7 @@ class aura_ascension_arcane_palm_sigil : public AuraScript
         Unit* player = GetTarget();
         DamageInfo const* damage = event.GetDamageInfo();
         Unit* target = event.GetActionTarget();
-        return player->IsPlayer() && player->getClass() == CLASS_SPIRIT_MAGE && player->IsAlive() &&
+        return player->IsPlayer() && PlaysClass(player, CLASS_SPIRIT_MAGE) && player->IsAlive() &&
             GetCaster() == player && event.GetActor() == player && target && target->IsAlive() &&
             target != player && !player->IsFriendlyTo(target) && damage && damage->GetDamage() &&
             damage->GetDamageType() == SPELL_DIRECT_DAMAGE && (damage->GetSchoolMask() & SPELL_SCHOOL_MASK_MAGIC);
@@ -274,7 +275,7 @@ class aura_ascension_damage_palm_sigil : public AuraScript
         Unit* target = event.GetActionTarget();
         DamageInfo const* damage = event.GetDamageInfo();
         bool const physicalSpellAllowed = GetSpellInfo()->Effects[EFFECT_0].TriggerSpell == SPELL_FIRE_SIGIL_HIT;
-        return player->IsPlayer() && player->getClass() == CLASS_SPIRIT_MAGE && player->IsAlive() &&
+        return player->IsPlayer() && PlaysClass(player, CLASS_SPIRIT_MAGE) && player->IsAlive() &&
             GetCaster() == player && event.GetActor() == player && target && target->IsAlive() &&
             target != player && !player->IsFriendlyTo(target) && damage && damage->GetDamage() &&
             damage->GetDamageType() == SPELL_DIRECT_DAMAGE &&
@@ -307,7 +308,7 @@ class aura_ascension_runemaster_fire_engraving : public AuraScript
         Unit* player = GetTarget();
         DamageInfo const* damage = event.GetDamageInfo();
         Unit* target = event.GetActionTarget();
-        return player->IsPlayer() && player->getClass() == CLASS_SPIRIT_MAGE && event.GetActor() == player &&
+        return player->IsPlayer() && PlaysClass(player, CLASS_SPIRIT_MAGE) && event.GetActor() == player &&
             target && target != player && target->IsAlive() && damage && damage->GetDamage() &&
             damage->GetDamageType() != DOT;
     }
@@ -372,7 +373,7 @@ public:
 
     void OnPlayerAfterUpdateMaxPower(Player* player, Powers& power, float& value) override
     {
-        if (!player || power != POWER_MANA || player->getClass() != CLASS_SPIRIT_MAGE)
+        if (!player || power != POWER_MANA || !PlaysClass(player, CLASS_SPIRIT_MAGE))
             return;
         float totalPct = player->GetPctModifierValue(UNIT_MOD_MANA, TOTAL_PCT);
         float intellect = player->GetStat(STAT_INTELLECT);

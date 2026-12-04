@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionGuardianCompletion.h"
+#include "AscensionHeroClasses.h"
 #include "GameTime.h"
 #include "Player.h"
 #include "ScriptMgr.h"
@@ -37,7 +38,7 @@ struct SynchronizeState : public DataMap::Base
 
 void Synchronize(Player* player)
 {
-    if (!player || player->getClass() != CLASS_GUARDIAN || !player->IsInWorld())
+    if (!player || !PlaysClass(player, CLASS_GUARDIAN) || !player->IsInWorld())
         return;
 
     static std::string const stateKey = "ascension_guardian_talents_sync";
@@ -128,7 +129,7 @@ public:
 
     void OnPlayerForgotSpell(Player* player, uint32 id) override
     {
-        if (player->getClass() == CLASS_GUARDIAN)
+        if (PlaysClass(player, CLASS_GUARDIAN))
             player->SetTemporarySpellReplacement(id, 0);
     }
 };

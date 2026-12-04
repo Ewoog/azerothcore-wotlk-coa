@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionVenomancerVenomPayloads.h"
+#include "AscensionHeroClasses.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "SpellAuraDefines.h"
@@ -73,7 +74,7 @@ public:
 void ScalePeriodicBaseValue(Unit const* caster, SpellInfo const* info, float& value)
 {
     Player const* player = caster ? caster->ToPlayer() : nullptr;
-    if (!player || player->getClass() != CLASS_PROPHET || !IsPeriodicBase(info) ||
+    if (!player || !PlaysClass(player, CLASS_PROPHET) || !IsPeriodicBase(info) ||
         !std::isfinite(value))
         return;
 

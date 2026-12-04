@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionVenomancerVenomTalents.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionVenomancerVenomData.h"
 #include "Player.h"
 #include "ScriptMgr.h"
@@ -66,7 +67,7 @@ bool IsIntoxicating(SpellInfo const* info)
 Player* Venomancer(Unit* unit)
 {
     Player* player = unit ? unit->ToPlayer() : nullptr;
-    return player && player->getClass() == CLASS_PROPHET ? player : nullptr;
+    return player && PlaysClass(player, CLASS_PROPHET) ? player : nullptr;
 }
 
 Aura* OwnAura(Player* player, uint32 id)
@@ -90,7 +91,7 @@ bool CanExtend(Player* player)
 
 void RefreshMycosisModifiers(Player* player)
 {
-    if (!player || player->getClass() != CLASS_PROPHET)
+    if (!player || !PlaysClass(player, CLASS_PROPHET))
         return;
 
     for (uint32 id : {805731u, 805775u})

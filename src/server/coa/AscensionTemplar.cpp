@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "AscensionTemplar.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionTemplarData.h"
 #include "CellImpl.h"
 #include "Creature.h"
@@ -29,7 +30,7 @@ constexpr uint32 oaths[] = {804903, 804904, 804922, 804924, 805332};
 Player* Owner(Unit const* unit)
 {
     Player* player = unit ? const_cast<Unit*>(unit)->ToPlayer() : nullptr;
-    return player && player->getClass() == CLASS_MONK ? player : nullptr;
+    return player && PlaysClass(player, CLASS_MONK) ? player : nullptr;
 }
 TemplarState& State(Player* player)
 {

@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "ObjectAccessor.h"
+#include "AscensionHeroClasses.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
@@ -19,7 +20,7 @@ enum HemostasisSpells : uint32
 Player* HemostasisCaster(Unit* unit)
 {
     Player* player = unit ? unit->ToPlayer() : nullptr;
-    return player && player->getClass() == CLASS_SON_OF_ARUGAL ? player : nullptr;
+    return player && PlaysClass(player, CLASS_SON_OF_ARUGAL) ? player : nullptr;
 }
 
 Unit* HemostasisTarget(Player* player)

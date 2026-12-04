@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Item.h"
+#include "AscensionHeroClasses.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
@@ -23,7 +24,7 @@ bool HasDaggerInEitherHand(Player const* player)
 
 bool IsRangerCaster(Unit const* caster)
 {
-    return caster && caster->IsPlayer() && caster->ToPlayer()->getClass() == CLASS_RANGER;
+    return caster && caster->IsPlayer() && PlaysClass(caster->ToPlayer(), CLASS_RANGER);
 }
 
 void ScaleWeaponPercent(Spell* spell, SpellEffIndex effect, SpellValueMod basePoint, int64 numerator,

@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellMgr.h"
@@ -20,7 +21,7 @@ public:
     void OnSpellHitResult(Spell* spell, Unit* target, uint8 miss, uint32, uint32, bool) override
     {
         Player* player = spell->GetCaster()->ToPlayer();
-        if (!player || player->getClass() != CLASS_PROPHET || !player->IsAlive() || !player->IsInWorld() ||
+        if (!player || !PlaysClass(player, CLASS_PROPHET) || !player->IsAlive() || !player->IsInWorld() ||
             spell->GetSpellInfo()->SpellFamilyName != 35 ||
             sSpellMgr->GetFirstSpellInChain(spell->GetSpellInfo()->Id) != SPELL_SERPENTS_FANG ||
             !target || !target->IsInWorld() || target == player || player->IsFriendlyTo(target) ||

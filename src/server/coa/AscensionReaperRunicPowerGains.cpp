@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "Random.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
@@ -85,7 +86,7 @@ public:
             return;
 
         Player* player = spell->GetCaster()->ToPlayer();
-        if (!player || player->getClass() != CLASS_REAPER || target == player || player->IsFriendlyTo(target))
+        if (!player || !PlaysClass(player, CLASS_REAPER) || target == player || player->IsFriendlyTo(target))
             return;
 
         uint32 const spellId = spell->GetSpellInfo()->Id;

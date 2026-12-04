@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "AscensionBattlegroundCombat.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionClientSpellPatches.h"
 #include "AscensionPooledVitality.h"
 #include "Player.h"
@@ -39,7 +40,7 @@ constexpr uint32 BloodmoonStrengthMask2 = 0x4000;
 
 bool IsBloodmage(Player const* player)
 {
-    return player && player->getClass() == CLASS_SON_OF_ARUGAL && player->IsAlive() && player->IsInWorld();
+    return player && PlaysClass(player, CLASS_SON_OF_ARUGAL) && player->IsAlive() && player->IsInWorld();
 }
 
 bool CanEmpower(Player* player)
@@ -153,7 +154,7 @@ public:
 
     void ModifySpellEffectBaseValue(Unit const* caster, SpellInfo const* info, uint8 index, float& value) override
     {
-        if (!caster || !caster->IsPlayer() || caster->getClass() != CLASS_SON_OF_ARUGAL ||
+        if (!caster || !caster->IsPlayer() || !PlaysClass(caster, CLASS_SON_OF_ARUGAL) ||
             info->SpellFamilyName != 26 || index != EFFECT_0)
             return;
 
@@ -316,7 +317,7 @@ class spell_ascension_bloodmage_empowered : public SpellScript
     void SnapshotNightFeastRage()
     {
         Player* player = GetCaster()->ToPlayer();
-        if (!player || player->getClass() != CLASS_SON_OF_ARUGAL ||
+        if (!player || !PlaysClass(player, CLASS_SON_OF_ARUGAL) ||
             GetEmpowerment(m_scriptSpellId) != Bloodbolt || !player->HasAura(NightFeast))
             return;
         GetSpell()->SetScriptValue(m_scriptSpellId, player->GetPower(POWER_RAGE));
@@ -324,7 +325,7 @@ class spell_ascension_bloodmage_empowered : public SpellScript
 
     bool Load() override
     {
-        return GetCaster()->IsPlayer() && GetCaster()->getClass() == CLASS_SON_OF_ARUGAL &&
+        return GetCaster()->IsPlayer() && PlaysClass(GetCaster(), CLASS_SON_OF_ARUGAL) &&
             GetSpellInfo()->SpellFamilyName == 26;
     }
 
@@ -387,7 +388,7 @@ class spell_ascension_bloodmage_empowered : public SpellScript
 void SyncEmpoweredIndicator(Unit* unit)
 {
     Player* player = unit ? unit->ToPlayer() : nullptr;
-    if (!player || player->getClass() != CLASS_SON_OF_ARUGAL)
+    if (!player || !PlaysClass(player, CLASS_SON_OF_ARUGAL))
         return;
     if (!CanEmpower(player))
         player->RemoveAurasDueToSpell(EmpoweredIndicator, player->GetGUID());

@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionBattlegroundCombat.h"
+#include "AscensionHeroClasses.h"
 #include "CellImpl.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
@@ -36,7 +37,7 @@ class spell_ascension_primordial_spirit : public SpellScript
 
     bool Load() override
     {
-        return GetCaster()->IsPlayer() && GetCaster()->getClass() == CLASS_WILDWALKER;
+        return GetCaster()->IsPlayer() && PlaysClass(GetCaster(), CLASS_WILDWALKER);
     }
 
     void Summon(SpellEffIndex index)
@@ -85,7 +86,7 @@ class aura_ascension_eternally_chosen : public AuraScript
     bool Check(ProcEventInfo& event)
     {
         Unit* owner = GetTarget();
-        return owner->IsPlayer() && owner->getClass() == CLASS_WILDWALKER && owner->IsAlive() &&
+        return owner->IsPlayer() && PlaysClass(owner, CLASS_WILDWALKER) && owner->IsAlive() &&
             GetCaster() == owner && event.GetActor() == owner;
     }
 
@@ -104,7 +105,7 @@ public:
         if (!caster || info->Id != LesserSpiritCharge || (index != EFFECT_1 && index != EFFECT_2))
             return;
         Unit const* owner = caster->IsPlayer() ? caster : caster->GetOwner();
-        if (!owner || !owner->IsPlayer() || owner->getClass() != CLASS_WILDWALKER)
+        if (!owner || !owner->IsPlayer() || !PlaysClass(owner, CLASS_WILDWALKER))
             return;
 
         AscensionBattlegroundCombat::StatTermReader const terms(const_cast<Unit*>(owner)->ToPlayer(), info, index);

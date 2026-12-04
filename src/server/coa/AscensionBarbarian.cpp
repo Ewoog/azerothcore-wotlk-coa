@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionBarbarian.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionBarbarianCompletion.h"
 #include "Item.h"
 #include "Player.h"
@@ -70,7 +71,7 @@ void ApplyAscensionBarbarianSpellChanges(SpellInfo* info)
 
 void HandleAscensionBarbarianAura(Player* player, uint32 spellId, bool apply)
 {
-    if (!player || player->getClass() != CLASS_BARBARIAN)
+    if (!player || !PlaysClass(player, CLASS_BARBARIAN))
         return;
 
     uint32 helper = 0;
@@ -122,7 +123,7 @@ float AscensionBarbarian::UnbuffedAgility(Player const* player)
 
 float AscensionBarbarian::BodyBuilderAttackPowerCorrection(Player* player)
 {
-    if (!player || player->getClass() != CLASS_BARBARIAN)
+    if (!player || !PlaysClass(player, CLASS_BARBARIAN))
         return 0.0f;
 
     AuraEffect const* bonus = player->GetAuraEffect(BODY_BUILDER, EFFECT_0);
@@ -141,7 +142,7 @@ void HandleAscensionBarbarianCast(Spell* spell)
     if (!spell || spell->IsTriggered())
         return;
     Player* player = spell->GetCaster()->ToPlayer();
-    if (!player || player->getClass() != CLASS_BARBARIAN)
+    if (!player || !PlaysClass(player, CLASS_BARBARIAN))
         return;
 
     SpellInfo const* info = spell->GetSpellInfo();

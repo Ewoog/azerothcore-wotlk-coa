@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionBattlegroundCombat.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionWitchDoctorCompletion.h"
 #include "AscensionWitchDoctorCoefficients.h"
 #include "CellImpl.h"
@@ -31,7 +32,7 @@ std::mutex stateMutex;
 Player* Owner(Unit const* unit)
 {
     Player* player = unit ? unit->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr;
-    return player && player->getClass() == CLASS_WITCH_DOCTOR ? player : nullptr;
+    return player && PlaysClass(player, CLASS_WITCH_DOCTOR) ? player : nullptr;
 }
 DoctorState& State(Player* player)
 {

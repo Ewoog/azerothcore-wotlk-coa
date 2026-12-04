@@ -3099,7 +3099,7 @@ float SpellInfo::GetMaxRange(bool positive, Unit* caster, Spell* spell) const
     // Ascension Fire Walk With Me (Warcraft Reborn Mystic Enchant): "but its range is reduced by 10 yards"
     if (caster && SpellFamilyName == SPELLFAMILY_MAGE && (SpellFamilyFlags[0] & 0x10) && caster->HasAura(1584166))
         range = std::max(0.0f, range - 10.0f);
-    if (caster && caster->IsPlayer() && caster->getClass() == CLASS_STARCALLER && caster->HasAura(801975) &&
+    if (caster && caster->IsPlayer() && caster->PlaysClass(CLASS_STARCALLER) && caster->HasAura(801975) &&
         SpellFamilyName == 32 && DmgClass == SPELL_DAMAGE_CLASS_RANGED)
         range = 50.0f;
     return range;
@@ -3121,7 +3121,7 @@ int32 SpellInfo::GetMaxDuration() const
 
 uint32 SpellInfo::CalcCastTime(Unit* caster, Spell* spell) const
 {
-    bool serpent = caster && caster->IsPlayer() && caster->getClass() == CLASS_PROPHET &&
+    bool serpent = caster && caster->IsPlayer() && caster->PlaysClass(CLASS_PROPHET) &&
         SpellFamilyName == 35 && caster->HasAura(800841) && caster->HasAura(805104) &&
         (SpellFamilyFlags & flag96(16, 1263620, 65536));
     // not all spells have cast time index and this is all is pasiive abilities
@@ -3190,10 +3190,10 @@ uint32 SpellInfo::GetRecoveryTime() const
 
 int32 SpellInfo::CalcPowerCost(Unit const* caster, SpellSchoolMask schoolMask, Spell* spell) const
 {
-    if (PowerType == POWER_MANA && caster->IsPlayer() && caster->getClass() == CLASS_TINKER &&
+    if (PowerType == POWER_MANA && caster->IsPlayer() && caster->PlaysClass(CLASS_TINKER) &&
         SpellFamilyName == 34 && sSpellMgr->GetFirstSpellInChain(Id) == 801005 && caster->HasAura(707272))
         return 0;
-    if (PowerType == POWER_MANA && caster->IsPlayer() && caster->ToPlayer()->getClass() == CLASS_PYROMANCER &&
+    if (PowerType == POWER_MANA && caster->IsPlayer() && caster->ToPlayer()->PlaysClass(CLASS_PYROMANCER) &&
         caster->HasAura(573220))
         return 0;
 
@@ -3285,7 +3285,7 @@ int32 SpellInfo::CalcPowerCost(Unit const* caster, SpellSchoolMask schoolMask, S
     if (PowerType == POWER_MANA && !IsChanneled() && (!CastTimeEntry || CastTimeEntry->CastTime == 0))
         powerCostMultiplier -= float(caster->GetTotalAuraModifier(SPELL_AURA_ASCENSION_MOD_INSTANT_MANA_COST_PCT)) / 100.0f;
 
-    if (PowerType == POWER_MANA && caster->IsPlayer() && caster->getClass() == CLASS_CULTIST && SpellFamilyName == 31)
+    if (PowerType == POWER_MANA && caster->IsPlayer() && caster->PlaysClass(CLASS_CULTIST) && SpellFamilyName == 31)
     {
         uint32 insanity = caster->GetAura(500706) ? caster->GetAura(500706)->GetStackAmount() : 0;
         if (Id == 801153 && insanity > 60)
@@ -3302,7 +3302,7 @@ int32 SpellInfo::CalcPowerCost(Unit const* caster, SpellSchoolMask schoolMask, S
                 powerCostMultiplier += float(effect->GetAmount()) / 100.0f;
 
     powerCost = int32(powerCost * (1.0f + powerCostMultiplier));
-    if (PowerType == POWER_MANA && caster->IsPlayer() && caster->getClass() == CLASS_SUN_CLERIC &&
+    if (PowerType == POWER_MANA && caster->IsPlayer() && caster->PlaysClass(CLASS_SUN_CLERIC) &&
         SpellFamilyName == 33)
     {
         uint32 root = sSpellMgr->GetFirstSpellInChain(Id);
@@ -3311,7 +3311,7 @@ int32 SpellInfo::CalcPowerCost(Unit const* caster, SpellSchoolMask schoolMask, S
         if (caster->HasAura(803719) && caster->HasAura(807440))
             powerCost /= 2;
     }
-    if (caster->IsPlayer() && caster->getClass() == CLASS_PROPHET && SpellFamilyName == 35)
+    if (caster->IsPlayer() && caster->PlaysClass(CLASS_PROPHET) && SpellFamilyName == 35)
     {
         if (sSpellMgr->GetFirstSpellInChain(Id) == sSpellMgr->GetFirstSpellInChain(800946) &&
             (caster->HasAura(706032) || caster->HasAura(681321)))

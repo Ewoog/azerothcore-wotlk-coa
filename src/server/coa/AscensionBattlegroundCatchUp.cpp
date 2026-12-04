@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionBattlegroundBrackets.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionBattlegroundBracketsPolicy.h"
 #include "AscensionBattlegroundCatchUp.h"
 #include "AscensionBattlegroundCombat.h"
@@ -251,7 +252,7 @@ constexpr uint32 SPELL_TEMPLAR_OATHKEEPER_PVP_TUNING = 887144;
 
 void RefreshTemplarTuningAuras(Player* player)
 {
-    if (!player || player->getClass() != CLASS_MONK)
+    if (!player || !PlaysClass(player, CLASS_MONK))
         return;
 
     for (uint32 spellId : { SPELL_TEMPLAR_CLASS_TUNING, SPELL_TEMPLAR_PVP_TUNING, SPELL_TEMPLAR_OATHKEEPER_PVP_TUNING })
@@ -272,7 +273,7 @@ void AdjustTemplarTuningBaseValue(Unit const* caster, SpellInfo const* info, uin
         return;
 
     Player const* player = caster->ToPlayer();
-    if (!player || player->getClass() != CLASS_MONK)
+    if (!player || !PlaysClass(player, CLASS_MONK))
         return;
 
     AppliedLift const* applied = player->CustomData.Get<AppliedLift>(LiftKey);
@@ -333,7 +334,7 @@ void RefreshClassTuningAuras(Player* player)
 
     bool const followed = player->CustomData.Get<ClassTuningLift>(ClassTuningLiftKey) != nullptr;
     bool const follows = ClassTuningFollowsLiftLevel.load(std::memory_order_relaxed) &&
-        player->getClass() != CLASS_MONK && player->GetBattlegroundLiftLevel() > player->GetLevel();
+        !PlaysClass(player, CLASS_MONK) && player->GetBattlegroundLiftLevel() > player->GetLevel();
     if (!followed && !follows)
         return;
 
@@ -378,7 +379,7 @@ bool IsTemplarBattlegroundCombat(Unit const* source, Unit const* target, bool he
 
     Player const* sourcePlayer = source->GetCharmerOrOwnerPlayerOrPlayerItself();
     Player const* targetPlayer = target->GetCharmerOrOwnerPlayerOrPlayerItself();
-    if (!sourcePlayer || !targetPlayer || sourcePlayer->getClass() != CLASS_MONK)
+    if (!sourcePlayer || !targetPlayer || !PlaysClass(sourcePlayer, CLASS_MONK))
         return false;
 
     Map const* map = source->FindMap();

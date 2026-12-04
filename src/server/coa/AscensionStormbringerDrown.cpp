@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "AscensionStormbringer.h"
+#include "AscensionHeroClasses.h"
 #include "Creature.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
@@ -71,7 +72,7 @@ void ForgetDrownTarget(Player* player)
 
 bool SummonsElectrifiedWater(Player* owner)
 {
-    return owner->getClass() == CLASS_STORMBRINGER &&
+    return PlaysClass(owner, CLASS_STORMBRINGER) &&
         (owner->HasAura(SPELL_ELECTRIFIED_WATERS) || owner->HasAura(SPELL_STATIC_ELECTRICITY));
 }
 

@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "SpellAuraEffects.h"
 #include "SpellMgr.h"
@@ -47,7 +48,7 @@ class aura_ascension_spiritual_reflexes : public AuraScript
     {
         Unit* owner = GetTarget();
         Unit* attacker = event.GetActor();
-        return owner->IsPlayer() && owner->getClass() == CLASS_REAPER && owner->IsAlive() &&
+        return owner->IsPlayer() && PlaysClass(owner, CLASS_REAPER) && owner->IsAlive() &&
             owner->IsInWorld() && owner->HealthBelowPct(ReflexesHealthPct) && event.GetActionTarget() == owner &&
             (event.GetHitMask() & PROC_HIT_DODGE) && attacker && attacker->IsAlive() &&
             owner->IsValidAttackTarget(attacker);
@@ -89,7 +90,7 @@ public:
 
     void OnHealthChanged(Unit* unit) override
     {
-        if (unit && unit->IsPlayer() && unit->getClass() == CLASS_REAPER && unit->IsInWorld())
+        if (unit && unit->IsPlayer() && PlaysClass(unit, CLASS_REAPER) && unit->IsInWorld())
             SyncReflexesDodge(unit, true);
     }
 };

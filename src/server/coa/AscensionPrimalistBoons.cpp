@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Pet.h"
+#include "AscensionHeroClasses.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
@@ -36,7 +37,7 @@ PetAura const* FindBoonPetAura(uint32 spell)
 Player* Primalist(Unit* unit)
 {
     Player* player = unit ? unit->ToPlayer() : nullptr;
-    return player && player->getClass() == CLASS_WILDWALKER ? player : nullptr;
+    return player && PlaysClass(player, CLASS_WILDWALKER) ? player : nullptr;
 }
 
 bool IsPetCopy(Unit* target, Unit* caster)

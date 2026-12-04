@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
@@ -22,7 +23,7 @@ constexpr uint32 RUNEMASTER_SPELL_FAMILY = 38;
 
 bool IsRunemaster(Unit const* unit)
 {
-    return unit && unit->IsPlayer() && unit->getClass() == CLASS_SPIRIT_MAGE;
+    return unit && unit->IsPlayer() && PlaysClass(unit, CLASS_SPIRIT_MAGE);
 }
 
 bool IsBurnedEtchingSource(uint32 spellId)

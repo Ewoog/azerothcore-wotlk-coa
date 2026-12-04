@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Pet.h"
+#include "AscensionHeroClasses.h"
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "SpellInfo.h"
@@ -34,7 +35,7 @@ public:
             if (!owner || owner->GetPet() != pet)
                 return;
         }
-        if (owner->getClass() != CLASS_WILDWALKER || !owner->IsAlive() ||
+        if (!PlaysClass(owner, CLASS_WILDWALKER) || !owner->IsAlive() ||
             !owner->HasAura(RipsAndTears, owner->GetGUID()))
             return;
         owner->CastSpell(owner, RipsRage, TRIGGERED_FULL_MASK);

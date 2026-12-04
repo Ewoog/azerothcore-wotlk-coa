@@ -314,7 +314,7 @@ void TempSummon::UnSummon(Milliseconds msTime)
     // Tinker devices use stationary TempSummons registered as controlled summons
     // for native pet talents. Detach before deferred deletion or owner logout.
     if (!HasUnitTypeMask(UNIT_MASK_MINION))
-        if (Unit* owner = GetOwner(); owner && owner->IsPlayer() && owner->getClass() == CLASS_TINKER &&
+        if (Unit* owner = GetOwner(); owner && owner->IsPlayer() && owner->PlaysClass(CLASS_TINKER) &&
             GetSummonerGUID() == owner->GetGUID())
             owner->m_Controlled.erase(this);
 
@@ -342,7 +342,7 @@ void TempSummon::RemoveFromWorld()
 
     // Map unload can bypass UnSummon (including a possessed Destructo-Bot).
     if (!HasUnitTypeMask(UNIT_MASK_MINION))
-        if (Unit* owner = GetOwner(); owner && owner->IsPlayer() && owner->getClass() == CLASS_TINKER &&
+        if (Unit* owner = GetOwner(); owner && owner->IsPlayer() && owner->PlaysClass(CLASS_TINKER) &&
             GetSummonerGUID() == owner->GetGUID())
             owner->m_Controlled.erase(this);
 

@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "CellImpl.h"
+#include "AscensionHeroClasses.h"
 #include "EventMap.h"
 #include "GameObject.h"
 #include "GameObjectAI.h"
@@ -79,7 +80,7 @@ class spell_ascension_guardian_drums : public SpellScript
 
     bool Load() override
     {
-        return GetCaster()->IsPlayer() && GetCaster()->getClass() == CLASS_GUARDIAN;
+        return GetCaster()->IsPlayer() && PlaysClass(GetCaster(), CLASS_GUARDIAN);
     }
 
     void Skip(SpellEffIndex index)

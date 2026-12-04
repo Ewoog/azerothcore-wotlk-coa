@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionGuardianResources.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionGuardianCompletion.h"
 #include "Player.h"
 #include "Spell.h"
@@ -99,7 +100,7 @@ void HandleAscensionGuardianResourceCast(Spell* spell)
     if (!spell)
         return;
     Player* player = spell->GetCaster()->ToPlayer();
-    if (!player || player->getClass() != CLASS_GUARDIAN)
+    if (!player || !PlaysClass(player, CLASS_GUARDIAN))
         return;
 
     uint32 id = spell->GetSpellInfo()->Id;
@@ -144,7 +145,7 @@ void HandleAscensionGuardianResourceCast(Spell* spell)
 
 void RemoveAscensionGuardianResourceTalent(Player* player, std::uint32_t id)
 {
-    if (!player || player->getClass() != CLASS_GUARDIAN)
+    if (!player || !PlaysClass(player, CLASS_GUARDIAN))
         return;
 
     switch (id)

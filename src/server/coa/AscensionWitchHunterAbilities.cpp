@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionWitchHunterCompletion.h"
+#include "AscensionHeroClasses.h"
 #include "Map.h"
 #include "MovementTypedefs.h"
 #include "ObjectAccessor.h"
@@ -754,7 +755,7 @@ class spell_ascension_witch_hunter_ability : public SpellScript
             return;
         Unit* caster = GetCaster();
         Player* player = caster->GetCharmerOrOwnerPlayerOrPlayerItself();
-        if (!player || player->getClass() != CLASS_WITCH_HUNTER)
+        if (!player || !PlaysClass(player, CLASS_WITCH_HUNTER))
             return;
         int32 const raw = int32(VictimAttackerBonus(GetHitUnit(), info->Id, index));
         SetEffectValue(GetEffectValue() + MarginalShare([&](uint32 amount)

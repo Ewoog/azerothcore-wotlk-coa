@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "CellImpl.h"
+#include "AscensionHeroClasses.h"
 #include "Creature.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
@@ -50,7 +51,7 @@ struct npc_ascension_infinite_clone : ScriptedAI
     void IsSummonedBy(WorldObject* summoner) override
     {
         Player* player = summoner ? summoner->ToPlayer() : nullptr;
-        if (!player || player->getClass() != CLASS_CHRONOMANCER || !CanRecordPosition(player))
+        if (!player || !PlaysClass(player, CLASS_CHRONOMANCER) || !CanRecordPosition(player))
             return;
         owner = player->GetGUID();
         origin = player->GetPosition();
@@ -99,7 +100,7 @@ class spell_ascension_rewind : public SpellScript
     SpellCastResult CheckClone()
     {
         Player* player = GetCaster()->ToPlayer();
-        return player && player->getClass() == CLASS_CHRONOMANCER && CanRecordPosition(player) && FindClone(player)
+        return player && PlaysClass(player, CLASS_CHRONOMANCER) && CanRecordPosition(player) && FindClone(player)
             ? SPELL_CAST_OK : SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW;
     }
 
@@ -246,7 +247,7 @@ struct npc_ascension_unstable_chronoglass : ScriptedAI
         me->GetMotionMaster()->MoveIdle();
 
         Player* player = summoner ? summoner->ToPlayer() : nullptr;
-        if (!player || player->getClass() != CLASS_CHRONOMANCER)
+        if (!player || !PlaysClass(player, CLASS_CHRONOMANCER))
             return;
 
         std::list<Creature*> previous;
@@ -326,7 +327,7 @@ public:
                 if (TempSummon* summon = glass->ToTempSummon())
                     ownerUnit = summon->GetSummonerUnit();
             Player* owner = ownerUnit ? ownerUnit->ToPlayer() : nullptr;
-            if (!owner || owner->getClass() != CLASS_CHRONOMANCER)
+            if (!owner || !PlaysClass(owner, CLASS_CHRONOMANCER))
                 continue;
             if (victim != owner && (!owner->IsFriendlyTo(victim) || !owner->IsInRaidWith(victim)))
                 continue;

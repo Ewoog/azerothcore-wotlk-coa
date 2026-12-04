@@ -5,6 +5,7 @@
  */
 
 #include "AccountMgr.h"
+#include "AscensionHeroClasses.h"
 #include "AscensionAetherialReliquary.h"
 #include "AscensionAccountProgress.h"
 #include "AscensionClassServiceBridge.h"
@@ -3379,13 +3380,13 @@ public:
     void OnPlayerLogin(Player* player) const
     {
         ForgetStaticDecay(player->GetGUID());
-        if (IsAscensionCustomClass(player))
+        if (PlaysAscensionClass(player))
             SynchronizeThresholdResources(player);
     }
 
     void OnPlayerUpdate(Player* player, uint32 diff) const
     {
-        if (IsAscensionCustomClass(player))
+        if (PlaysAscensionClass(player))
         {
             DecayStatic(player, diff);
             SynchronizeThresholdResources(player);
@@ -3408,7 +3409,7 @@ public:
             return true;
 
         if (spell->GetSpellInfo()->Id != SPELL_REAPER_GENERATE_SOUL ||
-            player->getClass() != CLASS_REAPER)
+            !PlaysClass(player, CLASS_REAPER))
             return true;
 
         return GetAuraStacks(player, SPELL_REAPER_SOUL_FRAGMENT) >=
@@ -3426,7 +3427,7 @@ public:
 
         SpellInfo const* spellInfo = spell->GetSpellInfo();
         uint32 spellId = spellInfo->Id;
-        if (player->getClass() == CLASS_RANGER &&
+        if (PlaysClass(player, CLASS_RANGER) &&
             spellInfo->SpellFamilyName == uint32(CLASS_RANGER) + 6 &&
             spellInfo->CasterAuraSpell == 804329 && !player->HasAura(804329))
         {
@@ -3434,7 +3435,7 @@ public:
             return;
         }
 
-        if (player->getClass() == CLASS_REAPER && spellId == SPELL_REAPER_SCYTHE_RUSH)
+        if (PlaysClass(player, CLASS_REAPER) && spellId == SPELL_REAPER_SCYTHE_RUSH)
         {
             Unit* target = spell->m_targets.GetUnitTarget();
             if (target && target->HasAura(SPELL_REAPER_SCYTHE_RUSH_MARKER,
@@ -3464,13 +3465,13 @@ public:
             return;
 
         Player* player = spell->GetCaster()->ToPlayer();
-        if (!player || !IsAscensionCustomClass(player))
+        if (!player || !PlaysAscensionClass(player))
             return;
 
         SpellInfo const* spellInfo = spell->GetSpellInfo();
         uint32 spellId = spellInfo->Id;
 
-        if (player->getClass() == CLASS_SON_OF_ARUGAL && spellInfo->SpellFamilyName == 26 &&
+        if (PlaysClass(player, CLASS_SON_OF_ARUGAL) && spellInfo->SpellFamilyName == 26 &&
             spellInfo->PowerType == POWER_HEALTH && spell->GetPowerCost() > 0 &&
             player->HasAura(SPELL_BLOODMAGE_THIRST_PASSIVE))
             ModifyAuraStacks(player, SPELL_BLOODMAGE_THIRST, 1);
@@ -3560,7 +3561,7 @@ public:
             return;
 
         Player* player = spell->GetCaster()->ToPlayer();
-        if (!player || !IsAscensionCustomClass(player))
+        if (!player || !PlaysAscensionClass(player))
             return;
 
         bool successful = missInfo == SPELL_MISS_NONE;
@@ -3715,7 +3716,7 @@ public:
             return;
 
         Player* player = attacker->ToPlayer();
-        if (!player || !IsAscensionCustomClass(player) || target == player ||
+        if (!player || !PlaysAscensionClass(player) || target == player ||
             player->IsFriendlyTo(target))
             return;
 
@@ -3758,14 +3759,14 @@ public:
 
     void OnBlock(Player* player) const
     {
-        if (!player || !IsAscensionCustomClass(player))
+        if (!player || !PlaysAscensionClass(player))
             return;
 
         bool changed = false;
         for (AscensionCompatData::ResourceGainRule const& rule :
              AscensionCompatData::ResourceGainRules)
         {
-            if (rule.ClassId != player->getClass() ||
+            if (!PlaysClass(player, rule.ClassId) ||
                 rule.Event != AscensionCompatData::ResourceGainEvent::Block ||
                 (rule.RequiredAuraSpellId &&
                     !player->HasAura(rule.RequiredAuraSpellId)) ||
@@ -3789,7 +3790,7 @@ public:
         handler->PSendSysMessage("Ascension resource status for class {}:",
             uint32(player->getClass()));
 
-        if (player->getClass() == CLASS_REAPER)
+        if (PlaysClass(player, CLASS_REAPER))
         {
             handler->PSendSysMessage("Runic Power: {}/{}",
                 player->GetPower(POWER_RUNIC_POWER) / 10,
@@ -3800,7 +3801,7 @@ public:
         for (AscensionCompatData::ResourceDisplay const& resource :
              AscensionCompatData::ResourceDisplays)
         {
-            if (resource.ClassId != player->getClass())
+            if (!PlaysClass(player, resource.ClassId))
                 continue;
 
             uint32 maximum = resource.DisplayMaximum;
@@ -3820,7 +3821,7 @@ public:
         for (AscensionCompatData::ResourceThresholdRule const& threshold :
              AscensionCompatData::ResourceThresholdRules)
         {
-            if (threshold.ClassId != player->getClass())
+            if (!PlaysClass(player, threshold.ClassId))
                 continue;
 
             handler->PSendSysMessage(
@@ -3831,7 +3832,7 @@ public:
                                                                "inactive");
         }
 
-        if (!displayed && player->getClass() != CLASS_REAPER)
+        if (!displayed && !PlaysClass(player, CLASS_REAPER))
             handler->SendSysMessage(
                 "This class has no separate Ascension resource widget.");
     }
@@ -3859,14 +3860,14 @@ private:
     static bool Matches(Player const* player, uint32 spellId, uint8 classId,
         uint32 firstSpellId, uint32 lastSpellId)
     {
-        return player->getClass() == classId && spellId >= firstSpellId &&
+        return PlaysClass(player, classId) && spellId >= firstSpellId &&
                spellId <= lastSpellId;
     }
 
     static bool MatchesGainRule(Player const* player, uint32 spellId,
         AscensionCompatData::ResourceGainRule const& rule)
     {
-        return player->getClass() == rule.ClassId &&
+        return PlaysClass(player, rule.ClassId) &&
             ((!rule.FirstSpellId && !rule.LastSpellId) ||
                 (spellId >= rule.FirstSpellId &&
                     spellId <= rule.LastSpellId));
@@ -3875,7 +3876,7 @@ private:
     static bool MatchesNativePowerRule(Player const* player, uint32 spellId,
         AscensionCompatData::NativePowerGainRule const& rule)
     {
-        return player->getClass() == rule.ClassId &&
+        return PlaysClass(player, rule.ClassId) &&
             ((!rule.FirstSpellId && !rule.LastSpellId) ||
                 (spellId >= rule.FirstSpellId &&
                     spellId <= rule.LastSpellId));
@@ -3981,7 +3982,7 @@ private:
 
     static void ConsumeReaperSouls(Player* player, Spell* spell)
     {
-        if (player->getClass() != CLASS_REAPER)
+        if (!PlaysClass(player, CLASS_REAPER))
             return;
 
         SpellInfo const* spellInfo = spell->GetSpellInfo();
@@ -4029,7 +4030,7 @@ private:
     {
         ObjectGuid const guid = player->GetGUID();
         uint8 const stacks = GetAuraStacks(player, SPELL_STORMBRINGER_STATIC);
-        if (player->getClass() != CLASS_STORMBRINGER || !player->IsAlive() || !stacks || player->IsInCombat())
+        if (!PlaysClass(player, CLASS_STORMBRINGER) || !player->IsAlive() || !stacks || player->IsInCombat())
         {
             ForgetStaticDecay(guid);
             return;
@@ -4071,7 +4072,7 @@ private:
         for (AscensionCompatData::ResourceThresholdRule const& rule :
              AscensionCompatData::ResourceThresholdRules)
         {
-            if (rule.ClassId != player->getClass())
+            if (!PlaysClass(player, rule.ClassId))
                 continue;
 
             bool meetsThreshold =
@@ -4087,7 +4088,7 @@ private:
             }
         }
 
-        if (player->getClass() == CLASS_PYROMANCER)
+        if (PlaysClass(player, CLASS_PYROMANCER))
         {
             while (GetAuraStacks(player, SPELL_PYROMANCER_HEAT) >=
                    PYROMANCER_HEAT_PER_EMBER)
@@ -4098,7 +4099,7 @@ private:
             }
         }
 
-        if (player->getClass() == CLASS_REAPER &&
+        if (PlaysClass(player, CLASS_REAPER) &&
             GetAuraStacks(player, SPELL_REAPER_SOUL_FRAGMENT) >=
                 REAPER_SOUL_FRAGMENT_COST)
         {
@@ -4111,7 +4112,7 @@ private:
             }
         }
 
-        if (player->getClass() == CLASS_REAPER &&
+        if (PlaysClass(player, CLASS_REAPER) &&
             GetAuraStacks(player, SPELL_REAPER_REAPED_SOUL) >= 3 &&
             !player->HasAura(SPELL_REAPER_SOUL_INFUSION))
         {
@@ -7181,7 +7182,7 @@ public:
 
     uint32 GetShadowhoundDisplay(Player* player)
     {
-        if (!player || player->getClass() != CLASS_WITCH_HUNTER ||
+        if (!player || !PlaysClass(player, CLASS_WITCH_HUNTER) ||
             !ascensionCompatConfig.GetConfigValue<bool>(AscensionCompatConfig::ENABLED))
             return 0;
 
@@ -11919,14 +11920,14 @@ bool AscensionCosmeticPetTokens::AvailableOnRealm(uint32 itemId)
 bool IsAscensionPrimalistTameEligible(Player const* player)
 {
     return player && ascensionCompatConfig.GetConfigValue<bool>(AscensionCompatConfig::ENABLED) &&
-        player->getClass() == CLASS_WILDWALKER && player->GetLevel() >= 10 && player->HasSpell(92148) &&
+        PlaysClass(player, CLASS_WILDWALKER) && player->GetLevel() >= 10 && player->HasSpell(92148) &&
         AscensionClassService::Instance().GetActiveSpecialization(player) == 59;
 }
 
 bool IsAscensionPrimalistWeaponsEligible(Player const* player, bool allowUnconfirmed)
 {
     return player && ascensionCompatConfig.GetConfigValue<bool>(AscensionCompatConfig::ENABLED) &&
-        player->getClass() == CLASS_WILDWALKER && player->GetLevel() >= 20 && player->HasSpell(537218) &&
+        PlaysClass(player, CLASS_WILDWALKER) && player->GetLevel() >= 20 && player->HasSpell(537218) &&
         (AscensionClassService::Instance().GetActiveSpecialization(player) == 59 ||
             (allowUnconfirmed && !AscensionClassService::Instance().GetActiveSpecialization(player)));
 }
@@ -12444,7 +12445,7 @@ namespace AscensionCompatData
     MinionCapacityState QueryMinionCapacityState(Player* player)
     {
         MinionCapacityState state;
-        if (!player || player->getClass() != CLASS_NECROMANCER)
+        if (!player || !PlaysClass(player, CLASS_NECROMANCER))
             return state;
 
         state.Maximum = AscensionNecromancer::Capacity(player);
@@ -12454,7 +12455,7 @@ namespace AscensionCompatData
 
     uint32 QueryMinionCapacityCost(Player* player, uint32 resolvedSpellId)
     {
-        if (!player || player->getClass() != CLASS_NECROMANCER)
+        if (!player || !PlaysClass(player, CLASS_NECROMANCER))
             return 0;
         return AscensionNecromancer::Cost(player, resolvedSpellId);
     }

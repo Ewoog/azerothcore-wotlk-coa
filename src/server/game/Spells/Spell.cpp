@@ -3744,8 +3744,8 @@ SpellCastResult Spell::prepare(SpellCastTargets const* targets, AuraEffect const
     //TODO:Apply this to all casted spells if needed
     // Why check duration? 29350: channelled triggers channelled
     if ((HasTriggeredCastFlag(TRIGGERED_CAST_DIRECTLY) && (!m_spellInfo->IsChanneled() || !m_spellInfo->GetMaxDuration())) ||
-        (m_caster->IsPlayer() && m_caster->getClass() == CLASS_NECROMANCER && m_spellInfo->Id == 500991) ||
-        (m_caster->IsPlayer() && m_caster->getClass() == CLASS_STARCALLER && m_spellInfo->Id == 800386))
+        (m_caster->IsPlayer() && m_caster->PlaysClass(CLASS_NECROMANCER) && m_spellInfo->Id == 500991) ||
+        (m_caster->IsPlayer() && m_caster->PlaysClass(CLASS_STARCALLER) && m_spellInfo->Id == 800386))
     {
         // SPELL_ATTR4_ALLOW_CAST_WHILE_CASTING adds TRIGGERED_CAST_DIRECTLY to ordinary player
         // casts, which sends them down this branch and past the global cooldown their own
@@ -5506,7 +5506,7 @@ void Spell::TakePower()
     if (PowerType == POWER_HEALTH)
     {
         int32 spent = m_caster->ModifyHealth(-(int32)m_powerCost);
-        if (spent < 0 && m_caster->IsPlayer() && m_caster->getClass() == CLASS_SON_OF_ARUGAL &&
+        if (spent < 0 && m_caster->IsPlayer() && m_caster->PlaysClass(CLASS_SON_OF_ARUGAL) &&
             m_spellInfo->SpellFamilyName == 26 && !IsTriggered() &&
             m_caster->HasAura(AscensionBloodmage::PooledVitalityTalent))
             SetScriptValue(AscensionBloodmage::PooledVitality, 1);
@@ -5911,7 +5911,7 @@ SpellCastResult Spell::CheckCast(bool strict, uint32* /*param1*/, uint32* /*para
             checkForm = false;
         // CoA: Venomancer forms are stances, not shapeshift-locked kits; let a mount cast drop
         // them the way Unit::Mount does for every other player, instead of refusing the cast.
-        bool prophetMount = m_caster->IsPlayer() && m_caster->getClass() == CLASS_PROPHET &&
+        bool prophetMount = m_caster->IsPlayer() && m_caster->PlaysClass(CLASS_PROPHET) &&
             (m_spellInfo->Effects[EFFECT_0].ApplyAuraName == SPELL_AURA_MOUNTED ||
                 m_spellInfo->Effects[EFFECT_1].ApplyAuraName == SPELL_AURA_MOUNTED ||
                 m_spellInfo->Effects[EFFECT_2].ApplyAuraName == SPELL_AURA_MOUNTED);
@@ -6248,7 +6248,7 @@ SpellCastResult Spell::CheckCast(bool strict, uint32* /*param1*/, uint32* /*para
     if (m_caster->IsMounted() && m_caster->IsPlayer() && !HasTriggeredCastFlag(TRIGGERED_IGNORE_CASTER_MOUNTED_OR_ON_VEHICLE) &&
             !m_spellInfo->IsPassive() && !m_spellInfo->HasAttribute(SPELL_ATTR0_ALLOW_WHILE_MOUNTED) && !divineSteed &&
             !tinkerMechsuit &&
-            !(m_caster->getClass() == CLASS_STARCALLER && m_caster->HasAura(704772) && !m_caster->IsInFlight()))
+            !(m_caster->PlaysClass(CLASS_STARCALLER) && m_caster->HasAura(704772) && !m_caster->IsInFlight()))
     {
         if (m_caster->IsInFlight())
             return SPELL_FAILED_NOT_ON_TAXI;
@@ -6930,18 +6930,18 @@ SpellCastResult Spell::CheckCast(bool strict, uint32* /*param1*/, uint32* /*para
                     if (it)
                         allowMount = it->AllowMount;
                     // Mechsuit is a combat form; its mount helper carries the suit's model and form.
-                    bool tinkerMechsuit = m_spellInfo->Id == 803451 && m_caster->getClass() == CLASS_TINKER;
+                    bool tinkerMechsuit = m_spellInfo->Id == 803451 && m_caster->PlaysClass(CLASS_TINKER);
                     if (m_caster->IsPlayer() && !allowMount && !m_spellInfo->AreaGroupId && !tinkerMechsuit)
                         return SPELL_FAILED_NO_MOUNTS_ALLOWED;
 
                     // CoA: a Venomancer's Beetle/Spider stance is dropped by the mount itself.
                     if (m_caster->IsInDisallowedMountForm() &&
-                        !(m_caster->IsPlayer() && m_caster->getClass() == CLASS_PROPHET))
+                        !(m_caster->IsPlayer() && m_caster->PlaysClass(CLASS_PROPHET)))
                         return SPELL_FAILED_NOT_SHAPESHIFT;
 
                     // xinef: dont allow to cast mounts in specific transforms
                     if (m_caster->getTransForm() &&
-                        !(m_caster->IsPlayer() && m_caster->getClass() == CLASS_PROPHET))
+                        !(m_caster->IsPlayer() && m_caster->PlaysClass(CLASS_PROPHET)))
                         if (SpellInfo const* transformSpellInfo = sSpellMgr->GetSpellInfo(m_caster->getTransForm()))
                             if (transformSpellInfo->HasAttribute(SPELL_ATTR0_NO_IMMUNITIES) &&
                                     !transformSpellInfo->HasAttribute(SpellAttr0(SPELL_ATTR0_ALLOW_WHILE_MOUNTED | SPELL_ATTR0_AURA_IS_DEBUFF)))

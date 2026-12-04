@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "Random.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
@@ -40,7 +41,7 @@ public:
     {
         Player* owner = spell->GetCaster()->ToPlayer();
         SpellInfo const* info = spell->GetSpellInfo();
-        if (!owner || owner->getClass() != CLASS_STORMBRINGER || info->SpellFamilyName != 22 ||
+        if (!owner || !PlaysClass(owner, CLASS_STORMBRINGER) || info->SpellFamilyName != 22 ||
             !target || !target->IsAlive() || !owner->IsValidAttackTarget(target) ||
             miss != SPELL_MISS_NONE)
             return;

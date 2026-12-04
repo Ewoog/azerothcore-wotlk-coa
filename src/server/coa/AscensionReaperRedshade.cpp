@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "Player.h"
+#include "AscensionHeroClasses.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellAuraEffects.h"
@@ -62,7 +63,7 @@ class aura_ascension_reaper_decimation_counter : public AuraScript
     bool Load() override
     {
         Unit* owner = GetUnitOwner();
-        return owner && owner->IsPlayer() && owner->getClass() == CLASS_REAPER &&
+        return owner && owner->IsPlayer() && PlaysClass(owner, CLASS_REAPER) &&
             GetCasterGUID() == owner->GetGUID() && owner->HasAura(SPELL_DECIMATION);
     }
 
@@ -106,7 +107,7 @@ public:
     void OnSpellCheckCast(Spell* spell, bool, SpellCastResult& result) override
     {
         Player* player = spell->GetCaster()->ToPlayer();
-        if (!player || player->getClass() != CLASS_REAPER || spell->IsTriggered())
+        if (!player || !PlaysClass(player, CLASS_REAPER) || spell->IsTriggered())
             return;
         if (spell->GetSpellInfo()->Id == SPELL_DECIMATE)
         {
@@ -128,7 +129,7 @@ public:
 
     void OnSpellCast(Spell* spell, Unit* caster, SpellInfo const* info, bool) override
     {
-        if (caster->IsPlayer() && caster->getClass() == CLASS_REAPER && !spell->IsTriggered() &&
+        if (caster->IsPlayer() && PlaysClass(caster, CLASS_REAPER) && !spell->IsTriggered() &&
             info->Id == SPELL_DECIMATE)
             caster->RemoveAurasDueToSpell(SPELL_DECIMATION_COUNTER, caster->GetGUID());
     }
@@ -141,7 +142,7 @@ public:
 
     void OnSpellCast(Spell* spell, Unit* caster, SpellInfo const* info, bool) override
     {
-        if (caster->IsPlayer() && caster->getClass() == CLASS_REAPER && !spell->IsTriggered() &&
+        if (caster->IsPlayer() && PlaysClass(caster, CLASS_REAPER) && !spell->IsTriggered() &&
             info->Id == SPELL_BLOODSHATTER)
             caster->RemoveAurasDueToSpell(SPELL_BLOODSHATTER_DUMMY);
     }
@@ -154,7 +155,7 @@ public:
 
     void OnAuraRemove(Unit* unit, AuraApplication* application, AuraRemoveMode) override
     {
-        if (!unit->IsPlayer() || unit->getClass() != CLASS_REAPER || !application ||
+        if (!unit->IsPlayer() || !PlaysClass(unit, CLASS_REAPER) || !application ||
             application->GetBase()->GetId() != SPELL_DECIMATION ||
             application->GetBase()->GetCasterGUID() != unit->GetGUID())
             return;

@@ -1,6 +1,7 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 
 #include "AscensionNecromancer.h"
+#include "AscensionHeroClasses.h"
 #include "CellImpl.h"
 #include "Creature.h"
 #include "GridNotifiers.h"
@@ -28,7 +29,7 @@ std::mutex stateMutex;
 Player* Owner(Unit const* unit)
 {
     Player* player = unit ? unit->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr;
-    return player && player->getClass() == CLASS_NECROMANCER ? player : nullptr;
+    return player && PlaysClass(player, CLASS_NECROMANCER) ? player : nullptr;
 }
 NecromancerState& State(Player* player)
 {
@@ -369,7 +370,7 @@ class necromancer_sessions : public PlayerScript
     }
     bool OnPlayerHasActivePowerType(Player const* player, Powers power) override
     {
-        return player && player->getClass() == CLASS_NECROMANCER && power == POWER_MANA;
+        return player && PlaysClass(player, CLASS_NECROMANCER) && power == POWER_MANA;
     }
     void OnPlayerLogin(Player* player) override
     {

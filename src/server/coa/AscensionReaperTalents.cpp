@@ -1,5 +1,6 @@
 /* Copyright (C) 2016+ AzerothCore, GNU AGPL v3. */
 #include "AscensionReaperTalents.h"
+#include "AscensionHeroClasses.h"
 #include "AllCreatureScript.h"
 #include "CellImpl.h"
 #include "GridNotifiersImpl.h"
@@ -195,7 +196,7 @@ class aura_ascension_reaper_dark_soul : public AuraScript
     bool Load() override
     {
         Player* player = GetUnitOwner() ? GetUnitOwner()->ToPlayer() : nullptr;
-        return player && player->getClass() == CLASS_REAPER && GetCasterGUID() == player->GetGUID();
+        return player && PlaysClass(player, CLASS_REAPER) && GetCasterGUID() == player->GetGUID();
     }
 
     void UpdateStamina()
@@ -349,7 +350,7 @@ class aura_ascension_harvester : public AuraScript
     {
         Unit* owner = GetTarget();
         Unit* victim = event.GetActionTarget();
-        return owner->IsPlayer() && owner->getClass() == CLASS_REAPER && owner->IsAlive() &&
+        return owner->IsPlayer() && PlaysClass(owner, CLASS_REAPER) && owner->IsAlive() &&
             event.GetActor() == owner && victim && victim != owner && !owner->IsFriendlyTo(victim) &&
             event.GetDamageInfo() && event.GetDamageInfo()->GetDamage();
     }
@@ -480,7 +481,7 @@ struct npc_ascension_reaper_spectral_warden : public ScriptedAI
             return;
 
         Player* owner = ObjectAccessor::GetPlayer(*me, me->GetOwnerGUID());
-        if (!owner || !owner->IsAlive() || owner->getClass() != CLASS_REAPER || !owner->HasAura(SPELL_LIFE_TAP))
+        if (!owner || !owner->IsAlive() || !PlaysClass(owner, CLASS_REAPER) || !owner->HasAura(SPELL_LIFE_TAP))
             return;
 
         SpellInfo const* lifeTap = sSpellMgr->GetSpellInfo(SPELL_LIFE_TAP);
@@ -502,7 +503,7 @@ struct npc_ascension_reaper_spectral_reaper : public ScriptedAI
     void IsSummonedBy(WorldObject* summoner) override
     {
         Player* owner = summoner ? summoner->ToPlayer() : nullptr;
-        if (!owner || owner->getClass() != CLASS_REAPER)
+        if (!owner || !PlaysClass(owner, CLASS_REAPER))
             return;
 
         _owner = owner->GetGUID();
@@ -575,7 +576,7 @@ public:
 
     void OnPlayerAfterGuardianInitStatsForLevel(Player* player, Guardian* guardian) override
     {
-        if (!player || player->getClass() != CLASS_REAPER || !guardian ||
+        if (!player || !PlaysClass(player, CLASS_REAPER) || !guardian ||
             (guardian->GetEntry() != NPC_SPECTRAL_WARDEN && guardian->GetEntry() != NPC_SPECTRAL_SCYTHE &&
                 guardian->GetEntry() != NPC_SPECTRAL_REAPER))
             return;
@@ -602,7 +603,7 @@ public:
 
     void OnPlayerAfterGuardianInitStatsForLevel(Player* player, Guardian* guardian) override
     {
-        if (!player || player->getClass() != CLASS_REAPER || !guardian)
+        if (!player || !PlaysClass(player, CLASS_REAPER) || !guardian)
             return;
         if (guardian->GetEntry() == NPC_SPECTRAL_WARDEN)
             guardian->GetThreatMgr().RegisterRedirectThreat(SPELL_SPECTRAL_WARDEN, player->GetGUID(), 100);
@@ -623,7 +624,7 @@ public:
 
         Unit* owner = creature->GetOwner();
         Player* player = owner ? owner->ToPlayer() : nullptr;
-        if (!player || player->getClass() != CLASS_REAPER)
+        if (!player || !PlaysClass(player, CLASS_REAPER))
             return;
 
         if (Aura* wardenOfTheLost = player->GetOwnedAura(SPELL_WARDEN_OF_THE_LOST, player->GetGUID()))
@@ -640,7 +641,7 @@ public:
     void OnAuraApply(Unit* unit, Aura* aura) override
     {
         Player* player = unit ? unit->ToPlayer() : nullptr;
-        if (!player || player->getClass() != CLASS_REAPER || !aura ||
+        if (!player || !PlaysClass(player, CLASS_REAPER) || !aura ||
             aura->GetCasterGUID() != player->GetGUID() ||
             (aura->GetId() != SPELL_UNDERWALK && aura->GetId() != SPELL_BEYOND_THE_VEIL))
             return;
@@ -654,7 +655,7 @@ public:
     void OnAuraRemove(Unit* unit, AuraApplication* application, AuraRemoveMode mode) override
     {
         Player* player = unit ? unit->ToPlayer() : nullptr;
-        if (!player || player->getClass() != CLASS_REAPER || !application)
+        if (!player || !PlaysClass(player, CLASS_REAPER) || !application)
             return;
         Aura* aura = application->GetBase();
         if (aura->GetCasterGUID() != player->GetGUID())
@@ -672,11 +673,11 @@ public:
 
     void ModifySpellEffectBaseValue(Unit const* caster, SpellInfo const* info, uint8 index, float& value) override
     {
-        if (caster && caster->IsPlayer() && caster->getClass() == CLASS_REAPER && info->Id == SPELL_SPECTRAL_WARDEN &&
+        if (caster && caster->IsPlayer() && PlaysClass(caster, CLASS_REAPER) && info->Id == SPELL_SPECTRAL_WARDEN &&
             info->SpellFamilyName == 36 && index == EFFECT_1 && info->Effects[index].IsAura(SPELL_AURA_SCHOOL_ABSORB))
             value += caster->GetStat(STAT_STAMINA) * 1.5f;
 
-        if (caster && caster->IsPlayer() && caster->getClass() == CLASS_REAPER && info->Id == SPELL_SOUL_SPLINTER &&
+        if (caster && caster->IsPlayer() && PlaysClass(caster, CLASS_REAPER) && info->Id == SPELL_SOUL_SPLINTER &&
             info->SpellFamilyName == 36 && index == EFFECT_0 && info->Effects[index].IsAura(SPELL_AURA_PERIODIC_DAMAGE))
             value += std::max(0.0f, caster->GetStat(STAT_STAMINA)) * 0.035f;
     }
@@ -685,7 +686,7 @@ public:
 
 bool HandleAscensionReaperResource(Player* player, uint32 spellId, int32 amount)
 {
-    if (player->getClass() != CLASS_REAPER || spellId != SPELL_REAPED_SOUL)
+    if (!PlaysClass(player, CLASS_REAPER) || spellId != SPELL_REAPED_SOUL)
         return false;
     Aura* aura = player->GetAura(spellId, player->GetGUID());
     uint8 previous = aura ? aura->GetStackAmount() : 0;
@@ -707,7 +708,7 @@ bool HandleAscensionReaperResource(Player* player, uint32 spellId, int32 amount)
 
 void ApplyAscensionReaperSoulInfusionGained(Player* player)
 {
-    if (!player || player->getClass() != CLASS_REAPER || !player->IsAlive())
+    if (!player || !PlaysClass(player, CLASS_REAPER) || !player->IsAlive())
         return;
 
     CastTalentTrigger(player, SPELL_DAMNED, SPELL_DAMNED_HASTE);
@@ -717,7 +718,7 @@ void ApplyAscensionReaperSoulInfusionGained(Player* player)
 
 void ApplyAscensionReaperSoulInfusionSpent(Player* player)
 {
-    if (!player || player->getClass() != CLASS_REAPER || !player->IsAlive())
+    if (!player || !PlaysClass(player, CLASS_REAPER) || !player->IsAlive())
         return;
 
     CastTalentTrigger(player, SPELL_ESSENCE_INVIGORATION, SPELL_ESSENCE_INVIGORATION_HEAL);
